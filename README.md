@@ -26,6 +26,22 @@ If CUDA is unavailable, install matching PyTorch 2.4.0, torchvision 0.19.0 and t
 
 Use a dry, isolated single-singer guide, about 5–10 seconds, and a clean 10–30 second speaking reference of yourself, without music or long silence. Your existing reference WAV or clean recordings can be reused. A VoxCPM LoRA is an adapter for VoxCPM, not a Seed-VC checkpoint; this workflow consumes audio, not that LoRA. We have not inspected your actual voice files.
 
+### Desktop window
+
+From PowerShell in this project folder, run:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\start.ps1
+```
+
+Choose a guide vocal, your voice reference, and a new output WAV filename. Leave pitch at 0 and quality steps at 30 for a first try, then select **Convert**. When it finishes, **Open output** opens the WAV in your default player. Keep clips short; conversion is offline once the model files are cached. The app does not accept MIDI or generate lyrics. Close it after conversion completes.
+
+On this machine the launcher uses the dedicated environment when CUDA is available. Until that setup is complete, it falls back to the existing `voiceOverSite` CUDA environment and this project's ignored `cache/smoke-deps` directory. That fallback is specific to this machine. If neither environment is available, follow the setup instructions above.
+
+The model can produce a very quiet result. Increase listening volume or use FFmpeg to make a separate louder copy after checking that it does not clip. A quiet or noisy input can also reduce quality; prepare a clean, audible guide first. Your White Christmas test used an amplified excerpt because the original recording was very quiet.
+
+### Command line
+
 Place files in `data` and run:
 
 ```powershell
