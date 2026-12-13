@@ -1,0 +1,48 @@
+import tempfile
+import unittest
+from pathlib import Path
+
+import mido
+
+from midi_score import aligned_notes, build_ustx, load_score
+
+
+class ScoreTests(unittest.TestCase):
+    def make_midi(self, events):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        path = Path(temporary.name) / "test.mid"
+        mid = mido.MidiFile(ticks_per_beat=480)
+        mid.tracks.append(mido.MidiTrack(events))
+        mid.save(path)
+        return path
+
+    def test_alignment_preserves_gaps_and_trims_small_legato(self):
+        midi = self.make_midi([mido.Message("note_on", note=60, velocity=70, time=240),
+                               mido.Message("note_on", note=62, velocity=70, time=470),
+                               mido.Message("note_off", note=60, time=10),
+                               mido.Message("note_off", note=62, time=230),
+                               mido.Message("note_on", note=64, velocity=70, time=120),
+                               mido.Message("note_off", note=64, time=240)])
+        bpm, ticks, notes = load_score(midi, 0)
+        aligned = aligned_notes(notes, ticks, "one two three")
+        self.assertEqual(notes[0].start, 0)
+        self.assertEqual(notes[0].end, notes[1].start)
+        self.assertGreater(notes[2].start, notes[1].end)
+        doc = build_ustx(bpm, aligned, "singer", "english")
+        self.assertEqual([x["lyric"] for x in doc["voice_parts"][0]["notes"]], ["one", "two", "three"])
+
+    def test_rejects_chords_and_mismatched_lyrics(self):
+        midi = self.make_midi([mido.Message("note_on", note=60, velocity=70),
+                               mido.Message("note_on", note=64, velocity=70, time=10),
+                               mido.Message("note_off", note=60, time=300),
+                               mido.Message("note_off", note=64, time=10)])
+        with self.assertRaisesRegex(ValueError, "overlap"):
+            load_score(midi, 0)
+        bpm, ticks, notes = load_score(midi, 0, 1)
+        with self.assertRaisesRegex(ValueError, "exactly 1"):
+            aligned_notes(notes, ticks, "one two")
+
+
+if __name__ == "__main__":
+    unittest.main()

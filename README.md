@@ -26,6 +26,14 @@ If CUDA is unavailable, install matching PyTorch 2.4.0, torchvision 0.19.0 and t
 
 Use a dry, isolated single-singer guide, about 5–10 seconds, and a clean 10–30 second speaking reference of yourself, without music or long silence. Your existing reference WAV or clean recordings can be reused. A VoxCPM LoRA is an adapter for VoxCPM, not a Seed-VC checkpoint; this workflow consumes audio, not that LoRA. We have not inspected your actual voice files.
 
+## MIDI experiment (work in progress)
+
+The MIDI pathway is under development and is not yet a working or supported feature of the desktop window. `midi_score.py` parses a selected track and requires explicit lyric-to-note alignment; `midi_song.py` is an experimental adapter to an OpenUtau renderer and the existing Seed-VC converter. It has not yet been validated end to end on this machine. Install `mido==1.3.3` in the Python environment before using the score parser. No full-song, automatic lyric alignment or PDF support is implemented. MIDI and OpenUtau project files are ignored by Git; store lyric files under `data/` so they remain private.
+
+The intended pipeline uses [OpenUtau](https://github.com/openutau/OpenUtau) and an English-capable guide voice, then converts that vocal to the reference with Seed-VC. The candidate [CHiAKi DiffSinger voicebank](https://huggingface.co/chiakic/chiaki-diffsinger) permits guide-vocal conversion but requires credit for published results. Review its full terms before publishing. The guide voice and its vocoder have separate licenses. GPU use and 4 GB fit for this new renderer remain unverified; Seed-VC has been tested separately.
+
+To inspect an arrangement, run `.\.venv\Scripts\python.exe .\inspect_midi.py "C:\path\song.mid"`. Track numbers start at zero. Choose the melody by listening in a MIDI editor; a program name or low note count does not establish that a track is the vocal. For a first lyric draft, `.\.venv\Scripts\python.exe .\prepare_lyrics.py --input "C:\path\lyrics.txt" --output .\data\lyrics-draft.txt --notes 8` removes bracketed section headings and assigns the first eight words to eight notes. This is a guess, not syllable alignment: edit it to one lyric token per note, using `+` for a held syllable, and check against the score. The parser trims legato overlaps up to 1/16 beat; larger overlaps, drums, changing tempo and polyphonic passages are rejected. Only the beginning of a selected track is supported in this initial experiment, with a 30-second limit.
+
 ### Desktop window
 
 From PowerShell in this project folder, run:
