@@ -53,6 +53,22 @@ class ScoreTests(unittest.TestCase):
             load_score(midi, 0)
         self.assertEqual(draft_words("[Verse]\nBright stars shine\n[Chorus]", 2), "Bright stars")
 
+    def test_selects_later_passage_and_resets_its_timing(self):
+        midi = self.make_midi([mido.Message("note_on", note=60, velocity=70),
+                               mido.Message("note_off", note=60, time=240),
+                               mido.Message("note_on", note=62, velocity=70, time=240),
+                               mido.Message("note_off", note=62, time=240),
+                               mido.Message("note_on", note=64, velocity=70, time=120),
+                               mido.Message("note_off", note=64, time=240)])
+        _, _, notes = load_score(midi, 0, max_notes=2, start_note=1)
+        self.assertEqual([note.pitch for note in notes], [62, 64])
+        self.assertEqual(notes[0].start, 0)
+        self.assertEqual(notes[1].start - notes[0].end, 120)
+        with self.assertRaisesRegex(ValueError, "Start note"):
+            load_score(midi, 0, start_note=3)
+        with self.assertRaisesRegex(ValueError, "only 2 remain"):
+            load_score(midi, 0, max_notes=3, start_note=1)
+
 
 if __name__ == "__main__":
     unittest.main()

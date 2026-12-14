@@ -13,7 +13,7 @@ class Note:
     end: int
 
 
-def load_score(path: Path, track_index: int, max_notes: int | None = None):
+def load_score(path: Path, track_index: int, max_notes: int | None = None, start_note: int = 0):
     midi = mido.MidiFile(path)
     if midi.type == 2 or midi.ticks_per_beat <= 0:
         raise ValueError("Only ordinary type 0 or 1 beat-based MIDI files are supported.")
@@ -45,14 +45,17 @@ def load_score(path: Path, track_index: int, max_notes: int | None = None):
     if any(active.values()):
         raise ValueError("The MIDI track has notes without a note-off event.")
     notes.sort(key=lambda n: (n.start, n.pitch))
+    if not notes:
+        raise ValueError("The selected track contains no notes.")
+    if start_note < 0 or start_note >= len(notes):
+        raise ValueError(f"Start note must be between 0 and {len(notes) - 1}.")
+    notes = notes[start_note:]
     if max_notes is not None:
         if max_notes < 1:
             raise ValueError("The number of notes must be positive.")
         if max_notes > len(notes):
-            raise ValueError(f"Requested {max_notes} notes but the track has only {len(notes)}.")
+            raise ValueError(f"Requested {max_notes} notes but only {len(notes)} remain from start note {start_note}.")
         notes = notes[:max_notes]
-    if not notes:
-        raise ValueError("The selected track contains no notes.")
     # MIDI performances often contain tiny legato overlaps. Trim at most 1/16 beat;
     # larger overlaps need an explicit melody edit instead of silently dropping notes.
     for i, (previous, note) in enumerate(zip(notes, notes[1:])):

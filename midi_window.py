@@ -10,6 +10,7 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
 import mido
+from midi_score import load_score
 from prepare_lyrics import draft_words
 
 ROOT = Path(__file__).resolve().parent
@@ -29,7 +30,7 @@ class MidiWindow(tk.Toplevel):
         self.last_output = None
         self.midi, self.reference = tk.StringVar(), tk.StringVar(value=parent.reference.get())
         self.output = tk.StringVar(value=str(ROOT / "outputs" / "midi-vocal.wav"))
-        self.track, self.notes = tk.IntVar(value=0), tk.IntVar(value=8)
+        self.track, self.start_note, self.notes = tk.IntVar(value=0), tk.IntVar(value=0), tk.IntVar(value=8)
         self.steps, self.cfg = tk.IntVar(value=30), tk.DoubleVar(value=0.7)
         self.pitch = tk.IntVar(value=0)
         self.save_guide = tk.BooleanVar(value=True)
@@ -48,8 +49,11 @@ class MidiWindow(tk.Toplevel):
         ttk.Label(options, text="Track (zero-based)").pack(side="left")
         ttk.Spinbox(options, from_=0, to=255, textvariable=self.track, width=5).pack(side="left", padx=6)
         ttk.Button(options, text="Inspect tracks", command=self.inspect_tracks).pack(side="left", padx=(0, 18))
-        ttk.Label(options, text="First notes").pack(side="left")
+        ttk.Label(options, text="Start note").pack(side="left")
+        ttk.Spinbox(options, from_=0, to=10000, textvariable=self.start_note, width=5).pack(side="left", padx=6)
+        ttk.Label(options, text="Notes").pack(side="left")
         ttk.Spinbox(options, from_=1, to=100, textvariable=self.notes, width=5).pack(side="left", padx=6)
+        ttk.Button(options, text="Preview length", command=self.preview_selection).pack(side="left", padx=6)
         ttk.Label(frame, text="Lyrics: edit the draft to match notes; use + to extend a syllable.").grid(row=6, column=0, columnspan=3, sticky="w")
         self.lyrics = tk.Text(frame, height=4, wrap="word")
         self.lyrics.grid(row=7, column=0, columnspan=3, sticky="ew", pady=5)
@@ -103,6 +107,18 @@ class MidiWindow(tk.Toplevel):
         except Exception as exc:
             messagebox.showerror("Cannot inspect MIDI", str(exc), parent=self)
 
+    def preview_selection(self):
+        try:
+            bpm, ticks, notes = load_score(Path(self.midi.get()), self.track.get(),
+                                           self.notes.get(), self.start_note.get())
+            seconds = notes[-1].end / ticks * 60 / bpm
+            messagebox.showinfo("Selected passage",
+                                f"{len(notes)} notes from note {self.start_note.get()} span about {seconds:.1f} seconds."
+                                + (" Reduce the note count to stay within 30 seconds." if seconds > 30 else ""),
+                                parent=self)
+        except Exception as exc:
+            messagebox.showerror("Cannot preview passage", str(exc), parent=self)
+
     def load_lyrics(self):
         path = filedialog.askopenfilename(parent=self, filetypes=[("Text", "*.txt"), ("All files", "*.*")])
         if not path:
@@ -135,18 +151,23 @@ class MidiWindow(tk.Toplevel):
             guide_output = output.with_name(output.stem + "-guide.wav") if self.save_guide.get() else None
             if guide_output and guide_output.exists():
                 raise ValueError("The matching guide WAV already exists. Choose a new output filename.")
-            track, count = self.track.get(), self.notes.get()
+            track, start_note, count = self.track.get(), self.start_note.get(), self.notes.get()
             steps, cfg, pitch = self.steps.get(), self.cfg.get(), self.pitch.get()
             tokens = self.lyrics.get("1.0", "end").split()
-            if track < 0 or count < 1 or len(tokens) != count:
-                raise ValueError(f"Choose a track and enter exactly {count} lyric tokens; found {len(tokens)}.")
+            if track < 0 or start_note < 0 or count < 1:
+                raise ValueError("Choose a nonnegative track and start note, and a positive note count.")
+            if len(tokens) != count:
+                raise ValueError(f"Enter exactly {count} lyric tokens; found {len(tokens)}.")
+            bpm, ticks, selected = load_score(midi, track, count, start_note)
+            if selected[-1].end / ticks * 60 / bpm > 30:
+                raise ValueError("Selected notes exceed 30 seconds; reduce the note count.")
             if not 4 <= steps <= 100 or not 0 <= cfg <= 1 or not -12 <= pitch <= 12:
                 raise ValueError("Use 4–100 steps, guidance from 0 to 1, and pitch shift from -12 to 12.")
             if self.device.get() not in ("CPU (tested)", "NVIDIA DirectML (experimental)"):
                 raise ValueError("Choose a guide renderer. DirectML failed on this machine in the initial test.")
             if not (ROOT / "vendor/openutau-mcp/bin/ou-render.exe").is_file():
                 raise ValueError("The local OpenUtau renderer is not installed; see the MIDI setup in README.md.")
-        except (ValueError, tk.TclError) as exc:
+        except (ValueError, OSError, EOFError, tk.TclError) as exc:
             messagebox.showerror("Check your settings", str(exc), parent=self)
             return
         self.running = self.parent.running = True
@@ -166,7 +187,8 @@ class MidiWindow(tk.Toplevel):
                     temp_name = temp.name
                     temp.write(" ".join(tokens))
                 cmd = [sys.executable, str(ROOT / "midi_song.py"), "--midi", str(midi.resolve()),
-                       "--lyrics", temp_name, "--track", str(track), "--notes", str(count),
+                       "--lyrics", temp_name, "--track", str(track), "--start-note", str(start_note),
+                       "--notes", str(count),
                        "--reference", str(reference.resolve()), "--output", str(output),
                        "--singer", "Chiaki", "--phonemizer", PHONEMIZER, "--guide-device", device,
                        "--steps", str(steps), "--cfg", str(cfg), "--semitones", str(pitch)]

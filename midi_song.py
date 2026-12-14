@@ -19,6 +19,7 @@ def main():
     parser.add_argument("--midi", type=Path, required=True)
     parser.add_argument("--lyrics", type=Path, required=True, help="Text with one syllable per selected note")
     parser.add_argument("--track", type=int, required=True, help="Zero-based MIDI track index")
+    parser.add_argument("--start-note", type=int, default=0, help="Zero-based note index within the track")
     parser.add_argument("--notes", type=int, required=True, help="Number of notes for this short test")
     parser.add_argument("--reference", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
@@ -47,11 +48,11 @@ def main():
                 or guide_output == output or guide_output in (args.midi.resolve(), args.lyrics.resolve(), args.reference.resolve())):
             parser.error("Choose a separate new .wav path for the guide output.")
     try:
-        bpm, ticks, notes = load_score(args.midi, args.track, args.notes)
+        bpm, ticks, notes = load_score(args.midi, args.track, args.notes, args.start_note)
         lyrics = args.lyrics.read_text(encoding="utf-8-sig")
         aligned = aligned_notes(notes, ticks, lyrics)
         if notes[-1].end / ticks * 60 / bpm > 30:
-            raise ValueError("Start with a segment of 30 seconds or less.")
+            raise ValueError("Selected notes exceed 30 seconds; reduce the note count.")
     except (ValueError, OSError) as exc:
         parser.error(str(exc))
     if args.steps < 1:
