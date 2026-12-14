@@ -31,6 +31,7 @@ class MidiWindow(tk.Toplevel):
         self.output = tk.StringVar(value=str(ROOT / "outputs" / "midi-vocal.wav"))
         self.track, self.notes = tk.IntVar(value=0), tk.IntVar(value=8)
         self.steps, self.cfg = tk.IntVar(value=30), tk.DoubleVar(value=0.7)
+        self.pitch = tk.IntVar(value=0)
         self.save_guide = tk.BooleanVar(value=True)
         self.device = tk.StringVar(value="Choose a guide renderer")
         self.status = tk.StringVar(value="Choose a MIDI, a voice reference, and a guide renderer.")
@@ -65,6 +66,8 @@ class MidiWindow(tk.Toplevel):
         ttk.Spinbox(quality, from_=4, to=100, textvariable=self.steps, width=5).pack(side="left", padx=(6, 20))
         ttk.Label(quality, text="Voice guidance (0–1)").pack(side="left")
         ttk.Spinbox(quality, from_=0, to=1, increment=0.1, textvariable=self.cfg, width=5).pack(side="left", padx=6)
+        ttk.Label(quality, text="Pitch shift").pack(side="left")
+        ttk.Spinbox(quality, from_=-12, to=12, textvariable=self.pitch, width=4).pack(side="left", padx=6)
         ttk.Checkbutton(quality, text="Save guide WAV", variable=self.save_guide).pack(side="left", padx=12)
         actions = ttk.Frame(frame)
         actions.grid(row=11, column=0, columnspan=3, sticky="w")
@@ -133,12 +136,12 @@ class MidiWindow(tk.Toplevel):
             if guide_output and guide_output.exists():
                 raise ValueError("The matching guide WAV already exists. Choose a new output filename.")
             track, count = self.track.get(), self.notes.get()
-            steps, cfg = self.steps.get(), self.cfg.get()
+            steps, cfg, pitch = self.steps.get(), self.cfg.get(), self.pitch.get()
             tokens = self.lyrics.get("1.0", "end").split()
             if track < 0 or count < 1 or len(tokens) != count:
                 raise ValueError(f"Choose a track and enter exactly {count} lyric tokens; found {len(tokens)}.")
-            if not 4 <= steps <= 100 or not 0 <= cfg <= 1:
-                raise ValueError("Use 4–100 steps and guidance from 0 to 1.")
+            if not 4 <= steps <= 100 or not 0 <= cfg <= 1 or not -12 <= pitch <= 12:
+                raise ValueError("Use 4–100 steps, guidance from 0 to 1, and pitch shift from -12 to 12.")
             if self.device.get() not in ("CPU (tested)", "NVIDIA DirectML (experimental)"):
                 raise ValueError("Choose a guide renderer. DirectML failed on this machine in the initial test.")
             if not (ROOT / "vendor/openutau-mcp/bin/ou-render.exe").is_file():
@@ -166,7 +169,7 @@ class MidiWindow(tk.Toplevel):
                        "--lyrics", temp_name, "--track", str(track), "--notes", str(count),
                        "--reference", str(reference.resolve()), "--output", str(output),
                        "--singer", "Chiaki", "--phonemizer", PHONEMIZER, "--guide-device", device,
-                       "--steps", str(steps), "--cfg", str(cfg)]
+                       "--steps", str(steps), "--cfg", str(cfg), "--semitones", str(pitch)]
                 if guide_output:
                     cmd += ["--guide-output", str(guide_output)]
                 env = os.environ.copy()

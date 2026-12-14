@@ -31,6 +31,7 @@ def main():
     parser.add_argument("--guide-output", type=Path, help="Optional new WAV path for the synthesized guide")
     parser.add_argument("--steps", type=int, default=30)
     parser.add_argument("--cfg", type=float, default=0.7, help="Seed-VC reference guidance from 0 to 1")
+    parser.add_argument("--semitones", type=int, default=0, help="Transpose the converted vocal")
     args = parser.parse_args()
     for path in (args.midi, args.lyrics, args.reference, args.renderer):
         if not path.is_file():
@@ -57,6 +58,8 @@ def main():
         parser.error("Steps must be positive.")
     if not 0 <= args.cfg <= 1:
         parser.error("Guidance must be between 0 and 1.")
+    if not -12 <= args.semitones <= 12:
+        parser.error("Pitch shift must be between -12 and 12 semitones.")
     # Check in a short-lived child so it does not reserve GPU memory while the
     # separate OpenUtau renderer runs. Never silently substitute CPU conversion.
     cuda = subprocess.run([sys.executable, "-c", "import torch; raise SystemExit(0 if torch.cuda.is_available() else 1)"],
@@ -113,7 +116,7 @@ def main():
             print(f"Guide saved to {guide_output}", flush=True)
         cmd = [sys.executable, str(ROOT / "convert.py"), "--guide", str(guides[0]),
                "--reference", str(args.reference.resolve()), "--output", str(output), "--steps", str(args.steps),
-               "--cfg", str(args.cfg)]
+               "--cfg", str(args.cfg), "--semitones", str(args.semitones)]
         checkpoint, config = ROOT / "models/manual/singing.pth", ROOT / "models/manual/singing.yml"
         if checkpoint.is_file() and config.is_file():
             cmd += ["--checkpoint", str(checkpoint), "--config", str(config)]
