@@ -47,6 +47,7 @@ class EchoBard(tk.Tk):
         self.convert_button.pack(side="left")
         self.play_button = ttk.Button(buttons, text="Open output", command=self.open_output, state="disabled")
         self.play_button.pack(side="left", padx=8)
+        ttk.Button(buttons, text="MIDI + lyrics…", command=self.open_midi).pack(side="left", padx=8)
         ttk.Label(panel, textvariable=self.status, wraplength=660).grid(row=7, column=0, columnspan=3, sticky="w", pady=(14, 8))
         self.log = tk.Text(panel, height=8, wrap="word", state="disabled")
         self.log.grid(row=8, column=0, columnspan=3, sticky="nsew")
@@ -143,6 +144,13 @@ class EchoBard(tk.Tk):
     def open_output(self):
         if self.last_output and self.last_output.is_file():
             os.startfile(self.last_output)
+
+    def open_midi(self):
+        try:
+            from midi_window import MidiWindow
+            MidiWindow(self)
+        except ImportError as exc:
+            messagebox.showerror("MIDI dependencies missing", f"Install mido in this environment.\n{exc}", parent=self)
 
     def close_window(self):
         if self.running:

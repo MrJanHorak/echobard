@@ -18,6 +18,7 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--steps", type=int, default=30)
     parser.add_argument("--semitones", type=int, default=0)
+    parser.add_argument("--cfg", type=float, default=0.7, help="Reference guidance strength (0 to 1)")
     parser.add_argument("--checkpoint", type=Path, help="Optional Seed-VC singing checkpoint")
     parser.add_argument("--config", type=Path, help="Matching Seed-VC config")
     args = parser.parse_args()
@@ -26,6 +27,8 @@ def main():
             parser.error(f"Input file not found: {path}")
     if args.steps < 1:
         parser.error("--steps must be positive")
+    if not 0 <= args.cfg <= 1:
+        parser.error("--cfg must be between 0 and 1")
     if bool(args.checkpoint) != bool(args.config):
         parser.error("--checkpoint and --config must be supplied together")
     for path in (args.checkpoint, args.config):
@@ -46,6 +49,7 @@ def main():
         cmd = [sys.executable, "inference.py", "--source", str(args.guide.resolve()),
                "--target", str(args.reference.resolve()), "--output", temp,
                "--diffusion-steps", str(args.steps), "--length-adjust", "1.0",
+               "--inference-cfg-rate", str(args.cfg),
                "--f0-condition", "True", "--auto-f0-adjust", "False",
                "--semi-tone-shift", str(args.semitones), "--fp16", "True"]
         if args.checkpoint:

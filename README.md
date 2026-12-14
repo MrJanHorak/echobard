@@ -26,11 +26,30 @@ If CUDA is unavailable, install matching PyTorch 2.4.0, torchvision 0.19.0 and t
 
 Use a dry, isolated single-singer guide, about 5–10 seconds, and a clean 10–30 second speaking reference of yourself, without music or long silence. Your existing reference WAV or clean recordings can be reused. A VoxCPM LoRA is an adapter for VoxCPM, not a Seed-VC checkpoint; this workflow consumes audio, not that LoRA. We have not inspected your actual voice files.
 
-## MIDI experiment (work in progress)
+## MIDI + lyrics experiment
 
-The MIDI pathway is under development and is not yet a working or supported feature of the desktop window. `midi_score.py` parses a selected track and requires explicit lyric-to-note alignment; `midi_song.py` is an experimental adapter to an OpenUtau renderer and the existing Seed-VC converter. It has not yet been validated end to end on this machine. Install `mido==1.3.3` in the Python environment before using the score parser. No full-song, automatic lyric alignment or PDF support is implemented. MIDI and OpenUtau project files are ignored by Git; store lyric files under `data/` so they remain private.
+Select **MIDI + lyrics…** in the desktop window. Choose a MIDI, speaking reference and new output WAV. Select a zero-based track and a short number of notes; **Inspect tracks** lists the tracks, but listen in a MIDI editor to identify the vocal. Choose **Draft from lyrics text file…** to create a first word-to-note draft, then edit the text so there is exactly one token per note. Use `+` when a syllable extends to another note. The draft is only a guess: review syllables, timing, rests and the chosen melody before generating.
 
-The intended pipeline uses [OpenUtau](https://github.com/openutau/OpenUtau) and an English-capable guide voice, then converts that vocal to the reference with Seed-VC. The candidate [CHiAKi DiffSinger voicebank](https://huggingface.co/chiakic/chiaki-diffsinger) permits guide-vocal conversion but requires credit for published results. Review its full terms before publishing. The guide voice and its vocoder have separate licenses. GPU use and 4 GB fit for this new renderer remain unverified; Seed-VC has been tested separately.
+Choose **CPU (tested)** for guide rendering on this machine. The guide is generated with [OpenUtau](https://github.com/openutau/OpenUtau) and the [CHiAKi DiffSinger voicebank](https://huggingface.co/chiakic/chiaki-diffsinger); Seed-VC then converts it on the NVIDIA GPU. An eight-note test completed on this laptop, but the first Creep excerpt was not intelligible to the listener. Test short excerpts and compare the saved guide against the converted vocal. `NVIDIA DirectML (experimental)` selects the RTX 3050 (DirectML index 1 here); it failed in our tests with an ONNX Runtime convolution error at roughly 416 MiB sampled GPU memory. That does not establish an out-of-memory condition. DirectML may use CPU for some operations, and OpenUtau may fall back to CPU for unsupported models; choosing DirectML alone does not guarantee GPU execution.
+
+**Save guide WAV** keeps a separate `<output>-guide.wav` for comparison. Defaults are 30 conversion steps and guidance 0.7; a 50-step, 0.3-guidance experiment produced a different output but intelligibility remains unproven. This is vocal synthesis, not accompaniment generation or mixing. The result may be quiet. The guide voicebank permits voice conversion but requires attribution for published results; see its [terms](https://huggingface.co/chiakic/chiaki-diffsinger) and credit it as a guide vocal. The voicebank and vocoder have separate licenses.
+
+The parser trims legato overlaps up to 1/16 beat and rejects larger overlaps, drums, changing tempo and polyphonic passages. Only the beginning of a selected track is supported in this initial experiment, with a 30-second limit. There is no PDF input or automatic full-song alignment. MIDI and OpenUtau project files are ignored by Git; store lyric files under `data/` so they remain private.
+
+### MIDI setup on another Windows computer
+
+The current machine already has the renderer and CHiAKi installed in ignored `vendor/` and `models/` directories. For a fresh setup, install .NET SDK 10 and Git, complete the Seed-VC setup above, and install `mido==1.3.3` into the Python environment used by the launcher. Download the [CHiAKi v1.8.1 voicebank](https://huggingface.co/chiakic/chiaki-diffsinger/resolve/v1.8.1/Chiaki.zip) to `models/chiaki-v1.8.1.zip` and verify its SHA-256 is `3fed3be7766f8f5c87be031fa808f74b7fdfa87a5db5fc3577839dcb84668ef8`. Then in PowerShell from the project root:
+
+```powershell
+git clone https://github.com/r3coder/openutau-mcp.git .\vendor\openutau-mcp
+git -C .\vendor\openutau-mcp checkout 22a1d66ef6102b19f56fb6e190584f72f1341ac1
+git -C .\vendor\openutau-mcp submodule update --init --depth 1
+dotnet build .\vendor\openutau-mcp\src\OuRender.csproj -c Release -o .\vendor\openutau-mcp\bin
+Remove-Item -LiteralPath .\vendor\openutau-mcp\bin\installed.txt
+Expand-Archive -LiteralPath .\models\chiaki-v1.8.1.zip -DestinationPath .\vendor\openutau-mcp\bin\Singers
+```
+
+Removing the marker makes this a portable renderer with its voicebank, preferences and cache inside the ignored project folder; it does not change the user's separate OpenUtau installation. The directml device index is currently set to 1 for this laptop; other machines may need the `--directml-index` CLI option. The initial renderer build must be online to fetch its dependencies. Use compatible voicebank and renderer terms before publishing.
 
 To inspect an arrangement, run `.\.venv\Scripts\python.exe .\inspect_midi.py "C:\path\song.mid"`. Track numbers start at zero. Choose the melody by listening in a MIDI editor; a program name or low note count does not establish that a track is the vocal. For a first lyric draft, `.\.venv\Scripts\python.exe .\prepare_lyrics.py --input "C:\path\lyrics.txt" --output .\data\lyrics-draft.txt --notes 8` removes bracketed section headings and assigns the first eight words to eight notes. This is a guess, not syllable alignment: edit it to one lyric token per note, using `+` for a held syllable, and check against the score. The parser trims legato overlaps up to 1/16 beat; larger overlaps, drums, changing tempo and polyphonic passages are rejected. Only the beginning of a selected track is supported in this initial experiment, with a 30-second limit.
 

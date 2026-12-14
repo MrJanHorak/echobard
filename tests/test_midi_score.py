@@ -5,6 +5,7 @@ from pathlib import Path
 import mido
 
 from midi_score import aligned_notes, build_ustx, load_score
+from prepare_lyrics import draft_words
 
 
 class ScoreTests(unittest.TestCase):
@@ -42,6 +43,15 @@ class ScoreTests(unittest.TestCase):
         bpm, ticks, notes = load_score(midi, 0, 1)
         with self.assertRaisesRegex(ValueError, "exactly 1"):
             aligned_notes(notes, ticks, "one two")
+
+    def test_rejects_tempo_changes_and_removes_section_headings(self):
+        midi = self.make_midi([mido.MetaMessage("set_tempo", tempo=500000),
+                               mido.Message("note_on", note=60, velocity=70),
+                               mido.MetaMessage("set_tempo", tempo=600000, time=240),
+                               mido.Message("note_off", note=60, time=240)])
+        with self.assertRaisesRegex(ValueError, "Tempo changes"):
+            load_score(midi, 0)
+        self.assertEqual(draft_words("[Verse]\nBright stars shine\n[Chorus]", 2), "Bright stars")
 
 
 if __name__ == "__main__":

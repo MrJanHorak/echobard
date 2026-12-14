@@ -1,5 +1,6 @@
 """Experimental: render aligned MIDI with OpenUtau, then convert the guide voice."""
 import argparse
+import json
 import os
 from pathlib import Path
 import shutil
@@ -24,8 +25,12 @@ def main():
     parser.add_argument("--singer", required=True, help="Installed OpenUtau singer ID")
     parser.add_argument("--phonemizer", required=True, help="OpenUtau English phonemizer class name")
     parser.add_argument("--renderer", type=Path, default=ROOT / "vendor/openutau-mcp/bin/ou-render.exe")
+    parser.add_argument("--guide-device", choices=("cpu", "directml"), required=True,
+                        help="Guide synthesis device. DirectML is experimental on this GPU.")
+    parser.add_argument("--directml-index", type=int, default=1, help="DirectML device ID (RTX 3050 is 1 on this PC)")
     parser.add_argument("--guide-output", type=Path, help="Optional new WAV path for the synthesized guide")
     parser.add_argument("--steps", type=int, default=30)
+    parser.add_argument("--cfg", type=float, default=0.7, help="Seed-VC reference guidance from 0 to 1")
     args = parser.parse_args()
     for path in (args.midi, args.lyrics, args.reference, args.renderer):
         if not path.is_file():
@@ -50,6 +55,8 @@ def main():
         parser.error(str(exc))
     if args.steps < 1:
         parser.error("Steps must be positive.")
+    if not 0 <= args.cfg <= 1:
+        parser.error("Guidance must be between 0 and 1.")
     # Check in a short-lived child so it does not reserve GPU memory while the
     # separate OpenUtau renderer runs. Never silently substitute CPU conversion.
     cuda = subprocess.run([sys.executable, "-c", "import torch; raise SystemExit(0 if torch.cuda.is_available() else 1)"],
@@ -68,7 +75,34 @@ def main():
         dotnet = ROOT / "vendor/dotnet10"
         if (dotnet / "dotnet.exe").is_file():
             render_env["DOTNET_ROOT"] = str(dotnet)
-        subprocess.run([str(args.renderer.resolve()), str(ustx), str(guide_base)], check=True, env=render_env)
+        renderer_dir = args.renderer.resolve().parent
+        if (renderer_dir / "installed.txt").exists():
+            parser.error("The renderer is not in portable mode; refusing to alter shared OpenUtau preferences.")
+        prefs_path = renderer_dir / "prefs.json"
+        lock_path = renderer_dir / ".echobard-render.lock"
+        try:
+            lock_fd = os.open(lock_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        except FileExistsError:
+            parser.error(f"The renderer is busy or a stale lock exists: {lock_path}")
+        original = None
+        prefs_read = False
+        try:
+            original = prefs_path.read_bytes() if prefs_path.exists() else None
+            prefs_read = True
+            prefs = json.loads(original.decode("utf-8-sig")) if original else {}
+            prefs["OnnxRunner"] = "CPU" if args.guide_device == "cpu" else "DirectML"
+            prefs["OnnxGpu"] = args.directml_index
+            prefs_path.write_text(json.dumps(prefs), encoding="utf-8")
+            print(f"Guide renderer requested: {args.guide_device}", flush=True)
+            subprocess.run([str(args.renderer.resolve()), str(ustx), str(guide_base)], check=True, env=render_env)
+        finally:
+            if prefs_read:
+                if original is None:
+                    prefs_path.unlink(missing_ok=True)
+                else:
+                    prefs_path.write_bytes(original)
+            os.close(lock_fd)
+            lock_path.unlink(missing_ok=True)
         guides = list(tmp.glob("guide_*.wav"))
         if len(guides) != 1:
             raise RuntimeError(f"Expected one guide WAV, found {len(guides)}")
@@ -78,7 +112,8 @@ def main():
                 shutil.copyfileobj(source, destination)
             print(f"Guide saved to {guide_output}", flush=True)
         cmd = [sys.executable, str(ROOT / "convert.py"), "--guide", str(guides[0]),
-               "--reference", str(args.reference.resolve()), "--output", str(output), "--steps", str(args.steps)]
+               "--reference", str(args.reference.resolve()), "--output", str(output), "--steps", str(args.steps),
+               "--cfg", str(args.cfg)]
         checkpoint, config = ROOT / "models/manual/singing.pth", ROOT / "models/manual/singing.yml"
         if checkpoint.is_file() and config.is_file():
             cmd += ["--checkpoint", str(checkpoint), "--config", str(config)]

@@ -4,6 +4,14 @@ from pathlib import Path
 import re
 
 
+def draft_words(text, count):
+    text = re.sub(r"(?m)^\s*\[[^\]\r\n]*\]\s*$", "", text)
+    words = re.findall(r"[^\W\d_]+(?:['’][^\W\d_]+)*", text, flags=re.UNICODE)
+    if len(words) < count:
+        raise ValueError(f"Only {len(words)} words found for {count} notes; edit the alignment manually")
+    return " ".join(words[:count])
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", type=Path, required=True)
@@ -15,12 +23,12 @@ def main():
     if args.output.exists() or args.output.resolve() == args.input.resolve():
         parser.error("Choose a new output file; the input will not be overwritten")
     text = args.input.read_text(encoding="utf-8-sig")
-    text = re.sub(r"(?m)^\s*\[[^\]\r\n]*\]\s*$", "", text)
-    words = re.findall(r"[^\W\d_]+(?:['’][^\W\d_]+)*", text, flags=re.UNICODE)
-    if len(words) < args.notes:
-        parser.error(f"Only {len(words)} words found for {args.notes} notes; edit the alignment manually")
+    try:
+        draft = draft_words(text, args.notes)
+    except ValueError as exc:
+        parser.error(str(exc))
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(" ".join(words[:args.notes]) + "\n", encoding="utf-8")
+    args.output.write_text(draft + "\n", encoding="utf-8")
     print(f"Saved {args.notes} provisional word-to-note tokens to {args.output}.")
     print("Review and edit: split syllables or use + for an extended syllable. This alignment is only a guess.")
 
