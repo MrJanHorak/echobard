@@ -21,8 +21,8 @@ def main():
     parser.add_argument("--track", type=int, required=True, help="Zero-based MIDI track index")
     parser.add_argument("--start-note", type=int, default=0, help="Zero-based note index within the track")
     parser.add_argument("--notes", type=int, required=True, help="Number of notes for this short test")
-    parser.add_argument("--reference", type=Path, required=True)
-    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--reference", type=Path, help="Voice reference for conversion")
+    parser.add_argument("--output", type=Path, help="Converted vocal WAV")
     parser.add_argument("--singer", required=True, help="Installed OpenUtau singer ID")
     parser.add_argument("--phonemizer", required=True, help="OpenUtau English phonemizer class name")
     parser.add_argument("--renderer", type=Path, default=ROOT / "vendor/openutau-mcp/bin/ou-render.exe")
@@ -30,22 +30,34 @@ def main():
                         help="Guide synthesis device. DirectML is experimental on this GPU.")
     parser.add_argument("--directml-index", type=int, default=1, help="DirectML device ID (RTX 3050 is 1 on this PC)")
     parser.add_argument("--guide-output", type=Path, help="Optional new WAV path for the synthesized guide")
+    parser.add_argument("--guide-only", action="store_true", help="Render and save the guide without voice conversion")
     parser.add_argument("--steps", type=int, default=30)
     parser.add_argument("--cfg", type=float, default=0.7, help="Seed-VC reference guidance from 0 to 1")
     parser.add_argument("--semitones", type=int, default=0, help="Transpose the converted vocal")
     args = parser.parse_args()
-    for path in (args.midi, args.lyrics, args.reference, args.renderer):
+    for path in (args.midi, args.lyrics, args.renderer):
         if not path.is_file():
             parser.error(f"File not found: {path}")
-    output = args.output.resolve()
-    if output.suffix.lower() != ".wav" or output.exists():
-        parser.error("Choose a new output filename ending in .wav.")
-    if output in (args.midi.resolve(), args.lyrics.resolve(), args.reference.resolve()):
-        parser.error("Output must differ from inputs.")
+    if args.guide_only:
+        if not args.guide_output:
+            parser.error("--guide-only requires --guide-output.")
+    else:
+        if not args.reference or not args.reference.is_file() or not args.output:
+            parser.error("Conversion requires an existing --reference and a new --output WAV.")
+    protected_inputs = {args.midi.resolve(), args.lyrics.resolve()}
+    if args.reference:
+        protected_inputs.add(args.reference.resolve())
+    output = args.output.resolve() if args.output else None
+    if output:
+        if output.suffix.lower() != ".wav" or output.exists():
+            parser.error("Choose a new output filename ending in .wav.")
+        if output in protected_inputs:
+            parser.error("Output must differ from inputs.")
+    guide_output = None
     if args.guide_output:
         guide_output = args.guide_output.resolve()
         if (guide_output.suffix.lower() != ".wav" or guide_output.exists()
-                or guide_output == output or guide_output in (args.midi.resolve(), args.lyrics.resolve(), args.reference.resolve())):
+                or guide_output == output or guide_output in protected_inputs):
             parser.error("Choose a separate new .wav path for the guide output.")
     try:
         bpm, ticks, notes = load_score(args.midi, args.track, args.notes, args.start_note)
@@ -61,14 +73,16 @@ def main():
         parser.error("Guidance must be between 0 and 1.")
     if not -12 <= args.semitones <= 12:
         parser.error("Pitch shift must be between -12 and 12 semitones.")
-    # Check in a short-lived child so it does not reserve GPU memory while the
-    # separate OpenUtau renderer runs. Never silently substitute CPU conversion.
-    cuda = subprocess.run([sys.executable, "-c", "import torch; raise SystemExit(0 if torch.cuda.is_available() else 1)"],
-                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    if cuda.returncode:
-        parser.error("CUDA PyTorch is unavailable in this environment; start from the CUDA-enabled launcher.")
-    output.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="midi-song-", dir=output.parent) as tmp:
+    if not args.guide_only:
+        # Check in a short-lived child so it does not reserve GPU memory while
+        # OpenUtau runs. Never silently substitute CPU conversion.
+        cuda = subprocess.run([sys.executable, "-c", "import torch; raise SystemExit(0 if torch.cuda.is_available() else 1)"],
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        if cuda.returncode:
+            parser.error("CUDA PyTorch is unavailable in this environment; start from the CUDA-enabled launcher.")
+    temp_parent = guide_output.parent if args.guide_only else output.parent
+    temp_parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="midi-song-", dir=temp_parent) as tmp:
         tmp = Path(tmp)
         ustx = tmp / "guide.ustx"
         ustx.write_text(yaml.safe_dump(build_ustx(bpm, aligned, args.singer, args.phonemizer),
@@ -110,11 +124,13 @@ def main():
         guides = list(tmp.glob("guide_*.wav"))
         if len(guides) != 1:
             raise RuntimeError(f"Expected one guide WAV, found {len(guides)}")
-        if args.guide_output:
+        if guide_output:
             guide_output.parent.mkdir(parents=True, exist_ok=True)
             with guides[0].open("rb") as source, guide_output.open("xb") as destination:
                 shutil.copyfileobj(source, destination)
             print(f"Guide saved to {guide_output}", flush=True)
+        if args.guide_only:
+            return
         cmd = [sys.executable, str(ROOT / "convert.py"), "--guide", str(guides[0]),
                "--reference", str(args.reference.resolve()), "--output", str(output), "--steps", str(args.steps),
                "--cfg", str(args.cfg), "--semitones", str(args.semitones)]
