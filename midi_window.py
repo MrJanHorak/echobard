@@ -10,6 +10,7 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
 import mido
+from lyric_alignment import LyricAlignmentDialog
 from midi_score import load_score
 from prepare_lyrics import draft_words
 
@@ -57,7 +58,10 @@ class MidiWindow(tk.Toplevel):
         ttk.Label(frame, text="Lyrics: edit the draft to match notes; use + to extend a syllable.").grid(row=6, column=0, columnspan=3, sticky="w")
         self.lyrics = tk.Text(frame, height=4, wrap="word")
         self.lyrics.grid(row=7, column=0, columnspan=3, sticky="ew", pady=5)
-        ttk.Button(frame, text="Draft from lyrics text file…", command=self.load_lyrics).grid(row=8, column=0, columnspan=3, sticky="w")
+        lyric_buttons = ttk.Frame(frame)
+        lyric_buttons.grid(row=8, column=0, columnspan=3, sticky="w")
+        ttk.Button(lyric_buttons, text="Draft from lyrics text file…", command=self.load_lyrics).pack(side="left")
+        ttk.Button(lyric_buttons, text="Align notes and lyrics…", command=self.align_lyrics).pack(side="left", padx=8)
         mode = ttk.Frame(frame)
         mode.grid(row=9, column=0, columnspan=3, sticky="w", pady=10)
         ttk.Label(mode, text="Guide renderer").pack(side="left")
@@ -133,6 +137,17 @@ class MidiWindow(tk.Toplevel):
             self.status.set("Draft loaded. Review the word-to-note alignment before generating.")
         except (OSError, ValueError, tk.TclError) as exc:
             messagebox.showerror("Cannot prepare lyrics", str(exc), parent=self)
+
+    def align_lyrics(self):
+        try:
+            bpm, ticks, notes = load_score(Path(self.midi.get()), self.track.get(),
+                                           self.notes.get(), self.start_note.get())
+            if notes[-1].end / ticks * 60 / bpm > 30:
+                raise ValueError("Selected notes exceed 30 seconds; reduce the note count.")
+            current_tokens = self.lyrics.get("1.0", "end").split()
+            LyricAlignmentDialog(self, notes, ticks, bpm, self.start_note.get(), current_tokens)
+        except (ValueError, OSError, EOFError, tk.TclError) as exc:
+            messagebox.showerror("Cannot align lyrics", str(exc), parent=self)
 
     def start(self):
         if self.running or self.parent.running:
