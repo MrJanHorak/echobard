@@ -17,6 +17,8 @@ Open `D:\development\AISingingVoice` in VS Code or PowerShell and run:
 powershell -ExecutionPolicy Bypass -File .\start.ps1
 ```
 
+Select **Help** or press **F1** in either window for instructions inside the app. The Help window covers both workflows, note-by-note lyrics, common errors, and this laptop's limits.
+
 The model files, voicebank, renderer, audio, and Python environments used for local tests are in ignored folders. They are **not in GitHub**. On this computer the launcher uses the existing CUDA environment under `D:\development\voiceOverSite` because this project's `.venv` currently has CPU-only PyTorch. The fallback is specific to this computer. A fresh clone needs the setup below before it can run.
 
 **To convert an existing sung guide:** In the main window choose a short isolated Guide vocal, a clean recording in Your voice, and a new Output WAV filename. Keep Pitch shift at `0` and Quality steps at `30` initially. Select **Convert**, wait, and select **Open output**.

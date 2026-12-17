@@ -8,6 +8,8 @@ import threading
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
+from help_window import show_help
+
 ROOT = Path(__file__).resolve().parent
 
 
@@ -48,10 +50,12 @@ class EchoBard(tk.Tk):
         self.play_button = ttk.Button(buttons, text="Open output", command=self.open_output, state="disabled")
         self.play_button.pack(side="left", padx=8)
         ttk.Button(buttons, text="MIDI + lyrics…", command=self.open_midi).pack(side="left", padx=8)
+        ttk.Button(buttons, text="Help", command=lambda: show_help(self)).pack(side="left", padx=8)
         ttk.Label(panel, textvariable=self.status, wraplength=660).grid(row=7, column=0, columnspan=3, sticky="w", pady=(14, 8))
         self.log = tk.Text(panel, height=8, wrap="word", state="disabled")
         self.log.grid(row=8, column=0, columnspan=3, sticky="nsew")
         panel.rowconfigure(8, weight=1)
+        self.bind("<F1>", lambda event: show_help(self))
         self.after(100, self.poll_events)
 
     def file_row(self, parent, row, label, variable, save):

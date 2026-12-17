@@ -10,6 +10,7 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
 import mido
+from help_window import show_help
 from lyric_alignment import LyricAlignmentDialog
 from midi_score import load_score
 from prepare_lyrics import draft_words
@@ -89,10 +90,12 @@ class MidiWindow(tk.Toplevel):
         self.convert_button.pack(side="left", padx=8)
         self.play = ttk.Button(actions, text="Open output", command=self.open_output, state="disabled")
         self.play.pack(side="left", padx=8)
+        ttk.Button(actions, text="Help", command=lambda: show_help(self, "MIDI + lyrics")).pack(side="left", padx=8)
         ttk.Label(frame, textvariable=self.status, wraplength=750).grid(row=13, column=0, columnspan=3, sticky="w", pady=8)
         self.log = tk.Text(frame, height=7, wrap="word", state="disabled")
         self.log.grid(row=14, column=0, columnspan=3, sticky="nsew")
         frame.rowconfigure(14, weight=1)
+        self.bind("<F1>", lambda event: show_help(self, "MIDI + lyrics"))
         self.after(100, self.poll)
 
     def file_row(self, frame, row, label, var, types, save=False):
