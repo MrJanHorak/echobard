@@ -64,6 +64,8 @@ class ScoreTests(unittest.TestCase):
         self.assertEqual([note.pitch for note in notes], [62, 64])
         self.assertEqual(notes[0].start, 0)
         self.assertEqual(notes[1].start - notes[0].end, 120)
+        _, _, _, origin = load_score(midi, 0, max_notes=2, start_note=1, return_origin=True)
+        self.assertEqual(origin, 480)
         with self.assertRaisesRegex(ValueError, "Start note"):
             load_score(midi, 0, start_note=3)
         with self.assertRaisesRegex(ValueError, "only 2 remain"):

@@ -13,7 +13,8 @@ class Note:
     end: int
 
 
-def load_score(path: Path, track_index: int, max_notes: int | None = None, start_note: int = 0):
+def load_score(path: Path, track_index: int, max_notes: int | None = None,
+               start_note: int = 0, return_origin: bool = False):
     midi = mido.MidiFile(path)
     if midi.type == 2 or midi.ticks_per_beat <= 0:
         raise ValueError("Only ordinary type 0 or 1 beat-based MIDI files are supported.")
@@ -65,7 +66,8 @@ def load_score(path: Path, track_index: int, max_notes: int | None = None, start
             else:
                 raise ValueError("The selected notes overlap. Export a monophonic melody or edit overlaps first.")
     origin = notes[0].start
-    return bpm, midi.ticks_per_beat, [Note(n.pitch, n.start - origin, n.end - origin) for n in notes]
+    result = bpm, midi.ticks_per_beat, [Note(n.pitch, n.start - origin, n.end - origin) for n in notes]
+    return (*result, origin) if return_origin else result
 
 
 def aligned_notes(notes, ticks_per_beat, lyrics):

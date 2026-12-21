@@ -31,6 +31,13 @@ The guide supplies melody, words, and timing. Pitch shift transposes the result,
 4. Choose CPU (tested) for Guide renderer on this laptop. Select a new Guide WAV filename, then Render guide and Open guide. Fix unclear words and render to another new filename.
 
 5. When the guide sounds right, choose Your voice and a new Converted WAV filename. Select Convert guide, then Open output. Conversion uses the NVIDIA GPU. If you close this window, the main window can convert the saved guide later."""),
+    ("Longer MIDI song", """After converting the first short MIDI passage, select Save project. The project file remembers your settings, lyrics, and converted sections. It stores paths to WAVs, so keep those files in place. Projects default to the private data folder.
+
+Select Next section to advance the start note and make new guide and converted filenames. Align that passage's words to its notes, render and listen to the guide, then convert it. Repeat with passages of at most 30 seconds.
+
+Sections lets you listen to or remove a converted passage. Export song joins the sections at their original MIDI times, with silence where the MIDI has no converted vocal. It saves a new vocal-only WAV. Save project again after adding or removing sections; Load project restores the list later.
+
+Transitions can have small timing differences because voice conversion changes pronunciation. Edit the joined vocal in an audio editor if needed. Start with the original example described in README.md if you want a small two-section practice song."""),
     ("Problems & limits", """Unclear words in the guide: check the melody track, note lengths, syllable rows, and + continuations. Voice conversion cannot repair words that the guide never pronounced clearly.
 
 Clear guide but unclear converted vocal: try a cleaner voice reference or a different Voice guidance setting. High notes can sound unlike your speaking voice.
@@ -39,7 +46,7 @@ Quiet output: raise playback volume or make a separate amplified copy after chec
 
 Existing output file: choose a new filename. Generated audio, recordings, models, and downloads stay in ignored folders outside Git.
 
-On this 4 GB RTX 3050, CPU guide rendering and NVIDIA voice conversion have worked for short clips. The experimental NVIDIA DirectML guide renderer failed locally. MIDI requires a monophonic, constant-tempo melody and currently works one short passage at a time.
+On this 4 GB RTX 3050, CPU guide rendering and NVIDIA voice conversion have worked for short clips. The experimental NVIDIA DirectML guide renderer failed locally. MIDI requires a monophonic, constant-tempo melody. Convert short passages and join them with Export song. Run setup.ps1 -CheckOnly if a dependency is missing.
 
 For installation and detailed troubleshooting, open README.md in the project folder."""),
 )

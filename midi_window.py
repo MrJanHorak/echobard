@@ -2,6 +2,7 @@
 import os
 from pathlib import Path
 import queue
+import re
 import subprocess
 import sys
 import tempfile
@@ -14,6 +15,7 @@ from help_window import show_help
 from lyric_alignment import LyricAlignmentDialog
 from midi_score import load_score
 from prepare_lyrics import draft_words
+from song_project import load_project as read_project, save_project as write_project
 
 ROOT = Path(__file__).resolve().parent
 PHONEMIZER = "OpenUtau.Core.DiffSinger.DiffSingerEnglishPhonemizer"
@@ -32,6 +34,9 @@ class MidiWindow(tk.Toplevel):
         self.last_guide = None
         self.guide_signature = None
         self.last_output = None
+        self.last_song = None
+        self.sections = []
+        self.project_path = None
         self.midi, self.reference = tk.StringVar(), tk.StringVar(value=parent.reference.get())
         self.guide_output = tk.StringVar(value=str(ROOT / "outputs" / "midi-guide.wav"))
         self.output = tk.StringVar(value=str(ROOT / "outputs" / "midi-vocal.wav"))
@@ -40,6 +45,7 @@ class MidiWindow(tk.Toplevel):
         self.pitch = tk.IntVar(value=0)
         self.device = tk.StringVar(value="Choose a guide renderer")
         self.status = tk.StringVar(value="Choose a MIDI, align its lyrics, and select a guide renderer.")
+        self.section_status = tk.StringVar(value="Converted sections: 0")
         frame = ttk.Frame(self, padding=16)
         frame.pack(fill="both", expand=True)
         frame.columnconfigure(1, weight=1)
@@ -66,6 +72,9 @@ class MidiWindow(tk.Toplevel):
         lyric_buttons.grid(row=9, column=0, columnspan=3, sticky="w")
         ttk.Button(lyric_buttons, text="Draft from lyrics text file…", command=self.load_lyrics).pack(side="left")
         ttk.Button(lyric_buttons, text="Align notes and lyrics…", command=self.align_lyrics).pack(side="left", padx=8)
+        ttk.Button(lyric_buttons, text="Save project", command=self.save_project).pack(side="left", padx=8)
+        ttk.Button(lyric_buttons, text="Load project…", command=self.load_project).pack(side="left", padx=8)
+        ttk.Button(lyric_buttons, text="Next section", command=self.next_section).pack(side="left", padx=8)
         mode = ttk.Frame(frame)
         mode.grid(row=10, column=0, columnspan=3, sticky="w", pady=10)
         ttk.Label(mode, text="Guide renderer").pack(side="left")
@@ -90,11 +99,18 @@ class MidiWindow(tk.Toplevel):
         self.convert_button.pack(side="left", padx=8)
         self.play = ttk.Button(actions, text="Open output", command=self.open_output, state="disabled")
         self.play.pack(side="left", padx=8)
+        self.sections_button = ttk.Button(actions, text="Sections…", command=self.show_sections, state="disabled")
+        self.sections_button.pack(side="left", padx=8)
+        self.export_button = ttk.Button(actions, text="Export song", command=self.export_song, state="disabled")
+        self.export_button.pack(side="left", padx=8)
+        self.open_song_button = ttk.Button(actions, text="Open song", command=self.open_song, state="disabled")
+        self.open_song_button.pack(side="left", padx=8)
         ttk.Button(actions, text="Help", command=lambda: show_help(self, "MIDI + lyrics")).pack(side="left", padx=8)
-        ttk.Label(frame, textvariable=self.status, wraplength=750).grid(row=13, column=0, columnspan=3, sticky="w", pady=8)
+        ttk.Label(frame, textvariable=self.section_status, wraplength=750).grid(row=13, column=0, columnspan=3, sticky="w", pady=(8, 0))
+        ttk.Label(frame, textvariable=self.status, wraplength=750).grid(row=14, column=0, columnspan=3, sticky="w", pady=8)
         self.log = tk.Text(frame, height=7, wrap="word", state="disabled")
-        self.log.grid(row=14, column=0, columnspan=3, sticky="nsew")
-        frame.rowconfigure(14, weight=1)
+        self.log.grid(row=15, column=0, columnspan=3, sticky="nsew")
+        frame.rowconfigure(15, weight=1)
         self.bind("<F1>", lambda event: show_help(self, "MIDI + lyrics"))
         self.after(100, self.poll)
 
@@ -158,6 +174,113 @@ class MidiWindow(tk.Toplevel):
         except (ValueError, OSError, EOFError, tk.TclError) as exc:
             messagebox.showerror("Cannot align lyrics", str(exc), parent=self)
 
+    def project_settings(self):
+        return {"midi": self.midi.get(), "reference": self.reference.get(),
+                "guide_output": self.guide_output.get(), "output": self.output.get(),
+                "track": self.track.get(), "start_note": self.start_note.get(), "notes": self.notes.get(),
+                "lyrics": self.lyrics.get("1.0", "end").strip(), "device": self.device.get(),
+                "steps": self.steps.get(), "cfg": self.cfg.get(), "pitch": self.pitch.get()}
+
+    def save_project(self):
+        if self.running:
+            messagebox.showinfo("Busy", "Wait for the current job to finish before saving.", parent=self)
+            return
+        data_dir = ROOT / "data"
+        data_dir.mkdir(exist_ok=True)
+        path = self.project_path or filedialog.asksaveasfilename(
+            parent=self, initialdir=data_dir, defaultextension=".echobard.json",
+            filetypes=[("EchoBard song project", "*.echobard.json")])
+        if not path:
+            return
+        try:
+            rendered = ({"path": str(self.last_guide), "signature": self.guide_signature}
+                        if self.last_guide and self.guide_signature else None)
+            write_project(Path(path), self.project_settings(), self.sections, rendered)
+            self.project_path = Path(path)
+            self.status.set(f"Project saved: {path}")
+        except (ValueError, OSError, TypeError, tk.TclError) as exc:
+            messagebox.showerror("Cannot save project", str(exc), parent=self)
+
+    def load_project(self):
+        if self.running:
+            messagebox.showinfo("Busy", "Wait for the current job to finish before loading.", parent=self)
+            return
+        path = filedialog.askopenfilename(parent=self, initialdir=ROOT / "data",
+                                          filetypes=[("EchoBard song project", "*.echobard.json")])
+        if not path:
+            return
+        try:
+            payload = read_project(Path(path))
+            settings = payload["settings"]
+            for variable, key in ((self.midi, "midi"), (self.reference, "reference"),
+                                  (self.guide_output, "guide_output"), (self.output, "output"),
+                                  (self.track, "track"), (self.start_note, "start_note"),
+                                  (self.notes, "notes"), (self.device, "device"),
+                                  (self.steps, "steps"), (self.cfg, "cfg"), (self.pitch, "pitch")):
+                variable.set(settings[key])
+            self.lyrics.delete("1.0", "end")
+            self.lyrics.insert("1.0", settings["lyrics"])
+            self.sections = payload["sections"]
+            self.project_path = Path(path)
+            self.last_guide = self.guide_signature = self.last_output = self.last_song = None
+            rendered = payload.get("rendered_guide")
+            if isinstance(rendered, dict) and isinstance(rendered.get("signature"), list):
+                signature = rendered["signature"]
+                if len(signature) == 9 and isinstance(signature[6], list):
+                    signature[6] = tuple(signature[6])
+                    guide = Path(rendered.get("path", ""))
+                    try:
+                        if guide.is_file() and self.selection()[-1] == tuple(signature):
+                            self.last_guide, self.guide_signature = guide, tuple(signature)
+                    except (ValueError, OSError, EOFError, tk.TclError):
+                        pass
+            if self.sections:
+                latest = Path(self.sections[-1]["voice_wav"])
+                self.last_output = latest if latest.is_file() else None
+            self.open_guide_button.configure(state="normal" if self.last_guide else "disabled")
+            self.convert_button.configure(state="normal" if self.last_guide else "disabled")
+            self.play.configure(state="normal" if self.last_output else "disabled")
+            self.open_song_button.configure(state="disabled")
+            self.update_section_status()
+            self.status.set(f"Project loaded: {path}")
+        except (ValueError, OSError, KeyError, TypeError, tk.TclError) as exc:
+            messagebox.showerror("Cannot load project", str(exc), parent=self)
+
+    def update_section_status(self):
+        count = len(self.sections)
+        self.section_status.set(f"Converted sections: {count}. Save project to keep the list between sessions.")
+        state = "normal" if count else "disabled"
+        self.sections_button.configure(state=state)
+        self.export_button.configure(state=state)
+
+    def show_sections(self):
+        from section_window import SectionWindow
+        SectionWindow(self)
+
+    def next_section(self):
+        if self.running or self.parent.running:
+            messagebox.showinfo("Busy", "Wait for the current job to finish.", parent=self)
+            return
+        try:
+            if not self.midi.get().strip():
+                raise ValueError("Choose a MIDI file first.")
+            new_start = self.start_note.get() + self.notes.get()
+            if new_start < 1:
+                raise ValueError("Choose a positive note count first.")
+            for variable in (self.guide_output, self.output):
+                path = Path(variable.get())
+                base = re.sub(r"-n\d+$", "", path.stem)
+                variable.set(str(path.with_name(f"{base}-n{new_start}.wav")))
+            self.start_note.set(new_start)
+            self.lyrics.delete("1.0", "end")
+            self.last_guide = self.guide_signature = self.last_output = None
+            self.open_guide_button.configure(state="disabled")
+            self.convert_button.configure(state="disabled")
+            self.play.configure(state="disabled")
+            self.status.set(f"Section starts at note {new_start}. Align its lyrics, then render a new guide.")
+        except (ValueError, tk.TclError) as exc:
+            messagebox.showerror("Cannot advance", str(exc), parent=self)
+
     def selection(self):
         midi = Path(self.midi.get().strip()).expanduser()
         if not self.midi.get().strip() or not midi.is_file():
@@ -219,9 +342,16 @@ class MidiWindow(tk.Toplevel):
         try:
             if not self.last_guide or not self.last_guide.is_file():
                 raise ValueError("Render and listen to a guide first.")
-            *_, signature = self.selection()
+            midi, track, start_note, count, tokens, signature = self.selection()
             if signature != self.guide_signature:
                 raise ValueError("The MIDI, lyrics, or guide settings changed. Render a new guide before converting.")
+            stat = midi.stat()
+            if self.sections:
+                first = self.sections[0]
+                if (first.get("midi") != str(midi) or first.get("track") != track
+                        or first.get("midi_size") != stat.st_size
+                        or first.get("midi_mtime_ns") != stat.st_mtime_ns):
+                    raise ValueError("These sections belong to another MIDI or track. Export or load that project first.")
             reference = Path(self.reference.get().strip()).expanduser()
             if not self.reference.get().strip() or not reference.is_file():
                 raise ValueError("Choose an existing voice reference.")
@@ -241,15 +371,53 @@ class MidiWindow(tk.Toplevel):
         checkpoint, config = ROOT / "models/manual/singing.pth", ROOT / "models/manual/singing.yml"
         if checkpoint.is_file() and config.is_file():
             cmd += ["--checkpoint", str(checkpoint), "--config", str(config)]
+        bpm, ticks, _, origin = load_score(midi, track, count, start_note, return_origin=True)
+        section = {"midi": str(midi), "midi_size": stat.st_size, "midi_mtime_ns": stat.st_mtime_ns,
+                   "track": track, "start_note": start_note, "note_count": count,
+                   "lyrics": " ".join(tokens), "guide_wav": str(self.last_guide), "voice_wav": str(output),
+                   "start_seconds": origin / ticks * 60 / bpm, "lead_in_seconds": 60 / bpm}
         self.last_output = None
         self.play.configure(state="disabled")
-        self._run_command(cmd, "conversion", output)
+        self._run_command(cmd, "conversion", output, section)
 
-    def _run_command(self, cmd, kind, expected, signature=None, temp_name=None):
+    def export_song(self):
+        if self.running or self.parent.running:
+            messagebox.showinfo("Busy", "Wait for the current job to finish.", parent=self)
+            return
+        if not self.sections:
+            messagebox.showinfo("No sections", "Convert a MIDI section first.", parent=self)
+            return
+        name = filedialog.asksaveasfilename(parent=self, initialdir=ROOT / "outputs", defaultextension=".wav",
+                                            filetypes=[("WAV audio", "*.wav")])
+        if not name:
+            return
+        output = Path(name).resolve()
+        if output.suffix.lower() != ".wav" or output.exists():
+            messagebox.showerror("Choose a new file", "Choose a new song WAV filename.", parent=self)
+            return
+        temp_name = None
+        try:
+            data = ROOT / "data"
+            data.mkdir(exist_ok=True)
+            with tempfile.NamedTemporaryFile(suffix=".echobard.json", dir=data, delete=False) as temp:
+                temp_name = Path(temp.name)
+            write_project(temp_name, self.project_settings(), list(self.sections))
+        except (ValueError, OSError, TypeError, tk.TclError) as exc:
+            if temp_name:
+                temp_name.unlink(missing_ok=True)
+            messagebox.showerror("Cannot export song", str(exc), parent=self)
+            return
+        cmd = [sys.executable, str(ROOT / "assemble_song.py"), "--project", str(temp_name), "--output", str(output)]
+        self.last_song = None
+        self.open_song_button.configure(state="disabled")
+        self._run_command(cmd, "assembly", output, temp_name=temp_name)
+
+    def _run_command(self, cmd, kind, expected, metadata=None, temp_name=None):
         self.running = self.parent.running = True
         self.render_button.configure(state="disabled")
         self.convert_button.configure(state="disabled")
-        self.status.set("Rendering guide…" if kind == "guide" else "Converting guide to your voice…")
+        self.status.set({"guide": "Rendering guide…", "conversion": "Converting guide to your voice…",
+                         "assembly": "Joining converted sections…"}[kind])
         self.log.configure(state="normal")
         self.log.delete("1.0", "end")
         self.log.configure(state="disabled")
@@ -262,7 +430,7 @@ class MidiWindow(tk.Toplevel):
                                         text=True, errors="replace", creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
                 for line in proc.stdout:
                     self.events.put(("log", line))
-                self.events.put(("done", (kind, proc.wait(), expected, signature)))
+                self.events.put(("done", (kind, proc.wait(), expected, metadata)))
             except Exception as exc:
                 self.events.put(("error", (kind, str(exc))))
             finally:
@@ -287,10 +455,21 @@ class MidiWindow(tk.Toplevel):
                             self.last_guide, self.guide_signature = value[2], value[3]
                             self.open_guide_button.configure(state="normal")
                             self.status.set(f"Guide saved: {value[2]}. Listen, then choose Convert guide.")
-                        else:
+                        elif value[0] == "conversion":
                             self.last_output = value[2]
                             self.play.configure(state="normal")
+                            section = value[3]
+                            self.sections = [item for item in self.sections
+                                             if (item.get("start_note"), item.get("note_count"))
+                                             != (section["start_note"], section["note_count"])]
+                            self.sections.append(section)
+                            self.sections.sort(key=lambda item: item["start_note"])
+                            self.update_section_status()
                             self.status.set(f"Converted vocal saved: {value[2]}")
+                        else:
+                            self.last_song = value[2]
+                            self.open_song_button.configure(state="normal")
+                            self.status.set(f"Song vocal saved: {value[2]}")
                     else:
                         self.status.set("Job failed. See the log below.")
                         if kind == "error":
@@ -309,6 +488,10 @@ class MidiWindow(tk.Toplevel):
     def open_guide(self):
         if self.last_guide and self.last_guide.is_file():
             os.startfile(self.last_guide)
+
+    def open_song(self):
+        if self.last_song and self.last_song.is_file():
+            os.startfile(self.last_song)
 
     def close_window(self):
         if self.running:

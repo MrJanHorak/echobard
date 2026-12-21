@@ -1,123 +1,95 @@
-# EchoBard: local singing conversion experiment
+# EchoBard
 
-EchoBard is a local Windows desktop experiment for making a short sung vocal sound like a reference voice. It offers two paths:
+EchoBard is a local Windows experiment for making a sung vocal sound more like a reference recording of your voice. It has two workflows:
 
-| Input | What happens | What you provide |
+| Input | What EchoBard does | What you provide |
 | --- | --- | --- |
-| Isolated sung guide | [Seed-VC](https://github.com/Plachtaa/seed-vc) converts the guide to your reference voice. | A short, dry vocal and a clean recording of your voice. |
-| MIDI + lyrics | [OpenUtau](https://github.com/openutau/OpenUtau) with the [CHiAKi DiffSinger voicebank](https://huggingface.co/chiakic/chiaki-diffsinger) sings a guide; Seed-VC then converts it. | A monophonic melody track, lyrics aligned to notes, and your voice recording. You do not need to sing. |
+| An isolated sung guide | Converts its voice with [Seed-VC](https://github.com/Plachtaa/seed-vc). | A short sung vocal and a clean voice recording. |
+| MIDI melody and lyrics | Sings a guide with [OpenUtau](https://github.com/openutau/OpenUtau) and [CHiAKi](https://huggingface.co/chiakic/chiaki-diffsinger), then converts it with Seed-VC. | A monophonic melody track, syllables aligned to notes, and a clean voice recording. You need not sing. |
 
-Both paths save a vocal WAV without accompaniment. EchoBard does not generate chords, extract vocals from a finished song, read sheet music PDFs, or automatically align a full song's lyrics. The MIDI path is experimental: words were only partly understandable in our short test, and conversion can make them less clear. A speaking reference can also sound unlike your singing voice, particularly at high pitches.
+The output is a **vocal-only WAV**. EchoBard does not generate chords or backing music, extract vocals from a mix, read sheet music PDFs, or automatically match lyrics to MIDI. The VoxCPM LoRA cannot be loaded into Seed-VC; its clean recordings or reference WAV can be reused. MIDI pronunciation and voice resemblance remain experimental, especially with a speaking reference at high pitches.
 
-## Quick start on this computer
+## Run on this computer
 
-Open `D:\development\AISingingVoice` in VS Code or PowerShell and run:
+Open PowerShell in `D:\development\AISingingVoice` and run:
 
 ```powershell
+powershell -ExecutionPolicy Bypass -File .\setup.ps1 -CheckOnly
 powershell -ExecutionPolicy Bypass -File .\start.ps1
 ```
 
-Select **Help** or press **F1** in either window for instructions inside the app. The Help window covers both workflows, note-by-note lyrics, common errors, and this laptop's limits.
+The dedicated `.venv` has CUDA-enabled PyTorch. **Help** or **F1** in either window opens instructions in the app. Models, renderer, voicebank, private audio, and results are in ignored folders and are not in GitHub.
 
-The model files, voicebank, renderer, audio, and Python environments used for local tests are in ignored folders. They are **not in GitHub**. On this computer the launcher uses the existing CUDA environment under `D:\development\voiceOverSite` because this project's `.venv` currently has CPU-only PyTorch. The fallback is specific to this computer. A fresh clone needs the setup below before it can run.
+## Convert a recorded guide
 
-**To convert an existing sung guide:** In the main window choose a short isolated Guide vocal, a clean recording in Your voice, and a new Output WAV filename. Keep Pitch shift at `0` and Quality steps at `30` initially. Select **Convert**, wait, and select **Open output**.
+In the main window choose a short, dry, isolated **Guide vocal**, a clean 10–30 second recording under **Your voice**, and a new **Output WAV** path. Start with **Pitch shift 0** and **Quality steps 30**. Select **Convert**, then **Open output**. The guide provides melody, timing and words. A quiet guide or music behind it reduces quality. Every attempt needs a new output filename; EchoBard will not replace existing audio.
 
-**To sing from MIDI without recording a guide:** Select **MIDI + lyrics…**. Choose a MIDI and new Guide WAV and Converted WAV filenames. Use **Inspect tracks** to identify the melody track. **Start note** is the zero-based note index within that track; **Notes** is how many notes to sing from there. Start with about 8 notes and use **Preview length** to check that the passage is at most 30 seconds. Align the lyrics as described below and choose **CPU (tested)** for Guide renderer. Select **Render guide**, then **Open guide** and listen. Correct unclear words and render to a new Guide WAV filename until it sounds right. Then choose your voice reference and select **Convert guide** and **Open output**. Existing outputs are not overwritten.
+## Make a vocal from MIDI and lyrics
 
-If you close the MIDI window after rendering, you can still convert the saved guide later from the main window by selecting it as **Guide vocal**.
+1. Select **MIDI + lyrics…**, choose a MIDI, and use **Inspect tracks** to identify a *single-note vocal melody* track. Track and note indices start at zero. A track name or instrument number alone does not identify the vocal melody.
+2. Choose **Start note** and **Notes**. Begin with eight notes. **Preview length** checks the passage; each rendered section is limited to 30 seconds.
+3. Select **Align notes and lyrics…** and enter one sung syllable per note. For “hello again” over five notes, enter `hel`, `lo`, `+`, `a`, `gain`. `+` continues the preceding syllable. **Draft from lyrics text file…** is only a starting guess; check every row against the melody.
+4. Choose **CPU (tested)** for Guide renderer on this laptop, a new **Guide WAV**, then **Render guide**. Open and listen to it. If words are unclear, change syllables or note lengths and render to a *new* filename. Voice conversion cannot repair words the guide did not pronounce clearly.
+5. Choose **Your voice**, a new **Converted WAV**, then **Convert guide**. Open and listen to the output. This stage runs on the RTX 3050 GPU.
 
-### Align MIDI notes to lyrics
+### Make a longer vocal
 
-The MIDI contains pitches and timing, but does not tell EchoBard where each word goes. Select the melody track and passage, then click **Align notes and lyrics…**. Each row shows the note number in the track, pitch, start time, and duration. Times are relative to the first selected note. Type one sung syllable in each row; rests need no token. Click **Apply lyrics** to fill the main Lyrics box.
+After converting the first section, select **Save project**. Projects default to ignored `data/*.echobard.json` because they contain lyrics and private file paths. **Next section** advances the start note, creates new output filenames, and clears the old lyrics. Align, render, listen, and convert the next passage. Repeat with short sections. **Sections…** opens or removes a converted passage. **Export song** joins available converted WAVs at their original MIDI times, including silent gaps, into a new vocal-only WAV. Save the project again to keep the updated section list, and use **Load project…** later.
 
-For example, if five notes sing “hello again,” enter `hel`, `lo`, `+`, `a`, `gain` in the five rows. The `+` holds “lo” across another note. A text-file draft only puts the first words into successive rows; it cannot know syllable boundaries or which note starts each word. For a later passage, use a text file containing that passage's words or fill the rows yourself. After changing the MIDI, lyrics, renderer, or guide path, render a new guide before converting.
+Joining uses the MIDI note timing and trims each rendered guide's one-beat lead-in. Conversion can shift consonants or sustain lengths slightly, so transitions may need manual editing in an audio editor. The parser accepts constant-tempo, monophonic passages, trims tiny legato overlaps, and rejects larger overlaps, drums, and tempo changes. It cannot infer a vocal melody from chords or a full arrangement.
 
-## Install from a fresh clone (Windows PowerShell)
+### Try the included original example
 
-This path has not yet been verified on a second computer. Install Python 3.10, as recommended by Seed-VC, and Git. FFmpeg is useful for preparing audio. Downloads are large; allow time and disk space on a slow connection. From this directory:
+This creates a 16-note melody and two eight-word lyric files in ignored `data/`:
 
 ```powershell
-New-Item -ItemType Directory -Force vendor, models
-git clone https://github.com/Plachtaa/seed-vc.git vendor/seed-vc
-git -C vendor/seed-vc checkout 51383efd921027683c89e5348211d93ff12ac2a8
-py -3.10 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r vendor\seed-vc\requirements.txt
-.\.venv\Scripts\python.exe -m pip install huggingface-hub==0.28.1
+.\.venv\Scripts\python.exe .\examples\make_demo_song.py
 ```
 
-This checkout and `.venv` may already exist; do not clone over them. The local environment was created using Python 3.11 from the existing voiceover project because 3.10 was not found. For a fresh install, prefer Python 3.10. Seed-VC's requirements mix nightly CUDA indexes with pinned PyTorch packages, so check the installed GPU support:
+In the MIDI window select `data\demo-song.mid`, track **1**, start note **0**, notes **8**, and the words from `data\demo-lyrics-1.txt`. For the second passage use **Next section** and `data\demo-lyrics-2.txt`. The melody stays in a lower range than the earlier Creep test and uses one-syllable words to help assess pronunciation. You still need to align notes and words.
+
+## Set up a fresh Windows clone
+
+Install **Git**, **Python 3.11**, and the **.NET 10 SDK**. Allow several gigabytes of free space and an internet connection for dependencies and model downloads. In PowerShell from the clone:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\setup.ps1
+powershell -ExecutionPolicy Bypass -File .\setup.ps1 -CheckOnly
+powershell -ExecutionPolicy Bypass -File .\start.ps1
+```
+
+If Python 3.11 is installed without the `py` launcher, pass its path: `powershell -ExecutionPolicy Bypass -File .\setup.ps1 -PythonExe 'C:\path\to\python.exe'`. Setup creates `.venv`, fetches pinned Seed-VC and OpenUtau renderer revisions, installs CUDA PyTorch 2.4.0 and other Python dependencies, builds the renderer, and downloads and checks the CHiAKi v1.8.1 voicebank. On this laptop the base Python is copied into ignored `vendor\python311`, so the project no longer depends on the voiceover project's interpreter. A fresh install on another machine has **not** been verified. The first conversion also downloads Seed-VC weights; later runs use the local cache.
+
+Check CUDA manually:
 
 ```powershell
 .\.venv\Scripts\python.exe -c "import torch; print(torch.__version__, torch.version.cuda, torch.cuda.is_available())"
 ```
 
-If CUDA is unavailable, install matching PyTorch 2.4.0, torchvision 0.19.0 and torchaudio 2.4.0 CUDA 12.1 wheels using the [PyTorch previous versions instructions](https://pytorch.org/get-started/previous-versions/). For Python 3.10 on Windows, the command is:
+The last value must be `True`. Short CUDA conversions have worked on this RTX 3050 Laptop GPU with 4 GB VRAM. More diffusion steps increase processing time and do not reliably lower peak memory. The OpenUtau **NVIDIA DirectML (experimental)** guide option failed locally with an ONNX Runtime convolution error; CPU guide rendering works. The cause was not established.
+
+## Command line
+
+The UI is the easiest path. The same steps are available from PowerShell:
 
 ```powershell
-.\.venv\Scripts\python.exe -m pip install --force-reinstall --no-deps torch==2.4.0 torchvision==0.19.0 torchaudio==2.4.0 --index-url https://download.pytorch.org/whl/cu121
-```
-
-Run the CUDA check again. The first conversion downloads several model files from Hugging Face; subsequent runs can use the cache. Network access is needed for setup and initial downloads, not for the intended cached inference. Other dependencies may have their own licenses.
-
-## Input quality and reuse
-
-Use a dry, isolated single-singer guide, about 5–10 seconds, and a clean 10–30 second speaking reference of yourself, without music or long silence. Your existing reference WAV or clean recordings can be reused; the local tests did use a reference WAV from the voiceover project. A VoxCPM LoRA is an adapter for VoxCPM, not a Seed-VC checkpoint; this workflow consumes audio, not that LoRA.
-
-## MIDI + lyrics experiment
-
-The quick start above describes the controls. **Inspect tracks** lists MIDI tracks, but listen in a MIDI editor to identify the vocal. A track name or instrument number does not establish that it is the vocal. The lyric draft is only a guess: review syllables, timing, rests and the chosen melody before generating.
-
-Choose **CPU (tested)** for guide rendering on this machine. The guide is generated with [OpenUtau](https://github.com/openutau/OpenUtau) and the [CHiAKi DiffSinger voicebank](https://huggingface.co/chiakic/chiaki-diffsinger); Seed-VC then converts it on the NVIDIA GPU. An eight-note test completed on this laptop, but the first Creep excerpt was hard to understand without knowing the words. Test short excerpts and compare the saved guide against the converted vocal. `NVIDIA DirectML (experimental)` selects the RTX 3050 (DirectML index 1 here); it failed in our tests with an ONNX Runtime convolution error at roughly 416 MiB sampled GPU memory. That does not establish an out-of-memory condition. DirectML may use CPU for some operations, and OpenUtau may fall back to CPU for unsupported models; choosing DirectML alone does not guarantee GPU execution.
-
-The guide is saved to the chosen Guide WAV path. Conversion steps and voice guidance affect only the later voice conversion. Defaults are 30 conversion steps and guidance 0.7; a 50-step, 0.3-guidance experiment produced a different output but intelligibility remains unproven. Pitch shift transposes the converted vocal in semitones, changing the musical key rather than independently changing vocal timbre. This is vocal synthesis, not accompaniment generation or mixing. The result may be quiet. The guide voicebank permits voice conversion but requires attribution for published results; see its [terms](https://huggingface.co/chiakic/chiaki-diffsinger) and credit it as a guide vocal. The voicebank and vocoder have separate licenses.
-
-The parser trims legato overlaps up to 1/16 beat and rejects larger overlaps, drums, changing tempo and polyphonic passages. You can select a later run of notes, but each run is limited to 30 seconds; EchoBard does not yet join sections into a full song. Edit or export a short vocal melody in a MIDI editor first; EchoBard cannot infer a vocal line from chords or an arrangement. MIDI and OpenUtau project files are ignored by Git; store lyric files under `data/` so they remain private.
-
-### MIDI setup on another Windows computer
-
-The current machine already has the renderer and CHiAKi installed in ignored `vendor/` and `models/` directories. For a fresh setup, install the [.NET SDK 10](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) and Git, complete the Seed-VC setup above, and run `.\.venv\Scripts\python.exe -m pip install mido==1.3.3`. Download the [CHiAKi v1.8.1 voicebank](https://huggingface.co/chiakic/chiaki-diffsinger/resolve/v1.8.1/Chiaki.zip) to `models/chiaki-v1.8.1.zip` and verify its SHA-256 is `3fed3be7766f8f5c87be031fa808f74b7fdfa87a5db5fc3577839dcb84668ef8` with `(Get-FileHash .\models\chiaki-v1.8.1.zip -Algorithm SHA256).Hash.ToLower()`. Stop if it differs. Then in PowerShell from the project root:
-
-```powershell
-git clone https://github.com/r3coder/openutau-mcp.git .\vendor\openutau-mcp
-git -C .\vendor\openutau-mcp checkout 22a1d66ef6102b19f56fb6e190584f72f1341ac1
-git -C .\vendor\openutau-mcp submodule update --init --depth 1
-dotnet build .\vendor\openutau-mcp\src\OuRender.csproj -c Release -o .\vendor\openutau-mcp\bin
-Remove-Item -LiteralPath .\vendor\openutau-mcp\bin\installed.txt -ErrorAction SilentlyContinue
-Expand-Archive -LiteralPath .\models\chiaki-v1.8.1.zip -DestinationPath .\vendor\openutau-mcp\bin\Singers
-```
-
-Removing the marker makes this a portable renderer with its voicebank, preferences and cache inside the ignored project folder; it does not change the user's separate OpenUtau installation. The directml device index is currently set to 1 for this laptop; other machines may need the `--directml-index` CLI option. The initial renderer build must be online to fetch its dependencies. Use compatible voicebank and renderer terms before publishing.
-
-If the launcher reports no CUDA environment, finish the Python CUDA setup first.
-
-The model can produce a very quiet result. Increase listening volume or use FFmpeg to make a separate louder copy after checking that it does not clip. A quiet or noisy input can also reduce quality; prepare a clean, audible guide first. Your White Christmas test used an amplified excerpt because the original recording was very quiet.
-
-## Command line (optional)
-
-Place files in `data` and run with a CUDA-enabled Python environment:
-
-```powershell
-New-Item -ItemType Directory -Force data, outputs
 .\.venv\Scripts\python.exe .\convert.py --guide .\data\guide.wav --reference .\data\me.wav --output .\outputs\first.wav
 .\.venv\Scripts\python.exe .\inspect_midi.py "C:\path\song.mid"
-.\.venv\Scripts\python.exe .\prepare_lyrics.py --input "C:\path\lyrics.txt" --output .\data\lyrics-draft.txt --notes 8
-.\.venv\Scripts\python.exe .\midi_song.py --midi "C:\path\song.mid" --lyrics .\data\lyrics-draft.txt --track 3 --start-note 0 --notes 8 --guide-output .\outputs\midi-guide.wav --guide-only --singer Chiaki --phonemizer OpenUtau.Core.DiffSinger.DiffSingerEnglishPhonemizer --guide-device cpu
-.\.venv\Scripts\python.exe .\convert.py --guide .\outputs\midi-guide.wav --reference .\data\me.wav --output .\outputs\midi.wav
+.\.venv\Scripts\python.exe .\midi_song.py --midi .\data\demo-song.mid --lyrics .\data\demo-lyrics-1.txt --track 1 --start-note 0 --notes 8 --guide-output .\outputs\demo-guide.wav --guide-only --singer Chiaki --phonemizer OpenUtau.Core.DiffSinger.DiffSingerEnglishPhonemizer --guide-device cpu
+.\.venv\Scripts\python.exe .\convert.py --guide .\outputs\demo-guide.wav --reference .\data\me.wav --output .\outputs\demo-voice.wav
+.\.venv\Scripts\python.exe .\assemble_song.py --project .\data\my-song.echobard.json --output .\outputs\my-song.wav
 ```
 
-Guide-only rendering can run without CUDA; conversion needs it. On this computer `.venv` lacks CUDA, so use the desktop launcher for conversion until the dedicated environment is finished. Track `3` is only an example; inspect your MIDI for its actual melody track. The lyrics file needs exactly one whitespace-separated token per selected note. Outputs must not already exist. Defaults preserve source timing and pitch (length 1.0, pitch conditioning on, automatic pitch adjustment off); conversion may still alter phrasing. Try `--steps 40` for quality versus `--steps 10` for a faster trial; `--semitones 0` preserves the guide's key, while e.g. `--semitones -2` lowers it. The CLI also accepts `--cfg` for voice guidance; the MIDI CLI accepts `--directml-index` for other GPUs. A speaking reference may not cover singing vowels or pitch range, so identity and sustained notes can be imperfect.
+The lyrics file for `midi_song.py` needs exactly one whitespace-separated syllable token per selected note. `assemble_song.py` needs a project saved in the UI with converted sections. `convert.py` also accepts `--steps`, `--cfg`, and `--semitones`. Semitones transpose the musical key, so keep zero initially. MIDI defaults are 30 steps and guidance 0.7. CHiAKi requires attribution for published results; check its [terms](https://huggingface.co/chiakic/chiaki-diffsinger) and other dependencies' licenses before sharing or commercial use.
 
-If you already have the matching Seed-VC singing checkpoint and config, add `--checkpoint .\models\manual\singing.pth --config .\models\manual\singing.yml`. Other components are still downloaded on first use.
+## Troubleshooting and privacy
 
-`data/`, `outputs/`, `models/`, `vendor/`, `.venv/`, common audio formats and model files are ignored by Git. Keep private recordings and generated files there; check `git status` before committing. The wrapper directs Hugging Face and Torch caches to `models/`, but dependencies may also use their own caches outside the project. Downloads include upstream code and weights; review their licenses separately before distribution or commercial use.
+- **Unclear guide:** Correct the syllable rows, choose a lower or simpler melody, and give consonants enough time.
+- **Clear guide, unclear conversion:** Try a different clean voice reference and compare by ear. High notes may sound like another singer. Guidance can change the result but does not guarantee identity.
+- **Quiet output:** Make a separate amplified copy in an audio editor after checking for clipping.
+- **Missing CUDA, package, renderer, or singer:** Run `setup.ps1 -CheckOnly` and the CUDA check above. The launcher uses only this project's `.venv`.
+- **Out of memory:** Close other GPU programs and shorten the passage or voice reference. CPU guide rendering uses RAM and time, but no GPU VRAM.
+- **Missing section WAV after loading a project:** Restore it to its original path or remove the section in **Sections…**, then save. A project stores paths and settings, not audio.
+- **Existing output:** Choose a new filename. The app does not overwrite generated audio.
 
-## Troubleshooting
-
-- CUDA out of memory: close other GPU apps, use a shorter guide and reference, then retry. Lower diffusion steps primarily reduce time, not necessarily peak memory. A six-second conversion worked on this 4 GB GPU; longer clips and exact peak memory have not been verified.
-- Import or dependency error: confirm the dedicated interpreter and CUDA check above; Python 3.10 is upstream's recommended version. Recreate the environment only after moving any files you want to keep out of it.
-- Download or authentication errors: check access to Hugging Face and model license terms. First run requires connectivity.
-- Bad pitch or music artifacts: use a clean isolated vocal, no reverb or harmonies. Verify input audio with FFmpeg and avoid pitch shifting initially.
-- The model can generate a different voice from the reference or distort consonants, especially for out-of-range singing. Try a different reference and compare by ear.
-
-See [research.md](research.md) for alternatives and hardware caveats.
+`data/`, `outputs/`, `models/`, `vendor/`, `.venv/`, `cache/`, project JSON, common audio and MIDI files, and model weights are ignored by Git. Keep personal recordings, lyrics, models, and results there. Check `git status` before committing. See [research.md](research.md) for model comparisons and hardware caveats.
