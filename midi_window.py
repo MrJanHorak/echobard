@@ -90,6 +90,14 @@ class MidiWindow(tk.Toplevel):
         ttk.Spinbox(quality, from_=0, to=1, increment=0.1, textvariable=self.cfg, width=5).pack(side="left", padx=6)
         ttk.Label(quality, text="Pitch shift").pack(side="left")
         ttk.Spinbox(quality, from_=-12, to=12, textvariable=self.pitch, width=4).pack(side="left", padx=6)
+        presets = ttk.Menubutton(quality, text="Try settings ▾")
+        preset_menu = tk.Menu(presets, tearoff=False)
+        for label, steps, guidance in (("Default: 30 steps, 0.7", 30, 0.7),
+                                       ("More steps: 50, 0.7", 50, 0.7),
+                                       ("Lower guidance: 30, 0.3", 30, 0.3)):
+            preset_menu.add_command(label=label, command=lambda s=steps, g=guidance: self.set_conversion_preset(s, g))
+        presets.configure(menu=preset_menu)
+        presets.pack(side="left", padx=6)
         actions = ttk.Frame(frame)
         actions.grid(row=12, column=0, columnspan=3, sticky="w")
         self.render_button = ttk.Button(actions, text="Render guide", command=self.render_guide)
@@ -126,6 +134,11 @@ class MidiWindow(tk.Toplevel):
             if path:
                 var.set(path)
         ttk.Button(frame, text="Browse…", command=choose).grid(row=row, column=2, padx=(8, 0))
+
+    def set_conversion_preset(self, steps, guidance):
+        self.steps.set(steps)
+        self.cfg.set(guidance)
+        self.status.set("Settings selected. Use a new Converted WAV filename to compare results.")
 
     def inspect_tracks(self):
         try:
