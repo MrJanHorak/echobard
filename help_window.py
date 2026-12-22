@@ -44,6 +44,8 @@ Clear guide but unclear converted vocal: try a cleaner voice reference or a diff
 
 Try settings offers three conversion combinations: default (30 steps, 0.7 guidance), more steps (50, 0.7), and lower guidance (30, 0.3). Use the same guide and a new Converted WAV for each. Listen for both clear words and a natural voice; results vary and more steps take longer. The guide is unchanged.
 
+Gentle vibrato is an experimental guide option. It adds a small pitch movement near the end of longer notes. Change it before rendering, then use a new guide WAV and compare the guide and converted result. It may sound more expressive, or may make words or pitch less clear.
+
 Quiet output: after converting a section or exporting a song, select Make louder copy. It saves and opens a separate WAV; listen for amplified background noise.
 
 Existing output file: choose a new filename. Generated audio, recordings, models, and downloads stay in ignored folders outside Git.

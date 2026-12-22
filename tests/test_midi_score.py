@@ -9,6 +9,15 @@ from prepare_lyrics import draft_words
 
 
 class ScoreTests(unittest.TestCase):
+    def test_optional_vibrato_keeps_lyrics_and_note_timing(self):
+        notes = [{"lyric": "sun", "tone": "60", "start": 0, "length": 1},
+                 {"lyric": "shine", "tone": "62", "start": 1, "length": 0.25}]
+        plain = build_ustx(100, notes, "singer", "english")["voice_parts"][0]["notes"]
+        expressive = build_ustx(100, notes, "singer", "english", gentle_vibrato=True)["voice_parts"][0]["notes"]
+        self.assertEqual([(x["lyric"], x["position"], x["duration"]) for x in plain],
+                         [(x["lyric"], x["position"], x["duration"]) for x in expressive])
+        self.assertEqual([x["vibrato"]["length"] for x in expressive], [50, 0])
+
     def make_midi(self, events):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)

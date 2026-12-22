@@ -82,7 +82,7 @@ def aligned_notes(notes, ticks_per_beat, lyrics):
             for note, syllable in zip(notes, syllables)]
 
 
-def build_ustx(bpm, notes, singer, phonemizer, lead_in_beats=1):
+def build_ustx(bpm, notes, singer, phonemizer, lead_in_beats=1, gentle_vibrato=False):
     """Construct an OpenUtau project. Lyrics have already been aligned and checked."""
     resolution = 480
     result_notes = []
@@ -95,7 +95,8 @@ def build_ustx(bpm, notes, singer, phonemizer, lead_in_beats=1):
             "tone": int(note["tone"]), "lyric": note["lyric"],
             "pitch": {"data": [{"x": -25, "y": 0, "shape": "io"},
                                 {"x": 25, "y": 0, "shape": "io"}], "snap_first": True},
-            "vibrato": {"length": 0, "period": 175, "depth": 25, "in": 10,
+            "vibrato": {"length": 50 if gentle_vibrato and note["length"] * 60 / bpm >= 0.45 else 0,
+                        "period": 175, "depth": 15 if gentle_vibrato else 25, "in": 20 if gentle_vibrato else 10,
                         "out": 10, "shift": 0, "drift": 0, "vol_link": 0},
             "tuning": 0, "phoneme_expressions": [], "phoneme_overrides": []})
     end = max(n["position"] + n["duration"] for n in result_notes)

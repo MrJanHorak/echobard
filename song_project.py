@@ -57,6 +57,8 @@ def load_project(path: Path):
     if not isinstance(payload.get("settings"), dict) or not isinstance(payload.get("sections"), list):
         raise ValueError("The song project is missing its settings or sections.")
     settings = payload["settings"]
+    if not isinstance(settings.get("gentle_vibrato", False), bool):
+        raise ValueError("The song project has invalid vibrato settings.")
     text_keys = ("midi", "reference", "guide_output", "output", "lyrics", "device")
     integer_keys = ("track", "start_note", "notes", "steps", "pitch")
     if (any(not isinstance(settings.get(key), str) for key in text_keys)

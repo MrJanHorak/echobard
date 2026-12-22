@@ -31,6 +31,7 @@ def main():
     parser.add_argument("--directml-index", type=int, default=1, help="DirectML device ID (RTX 3050 is 1 on this PC)")
     parser.add_argument("--guide-output", type=Path, help="Optional new WAV path for the synthesized guide")
     parser.add_argument("--guide-only", action="store_true", help="Render and save the guide without voice conversion")
+    parser.add_argument("--gentle-vibrato", action="store_true", help="Add subtle vibrato to notes at least 0.45 seconds long")
     parser.add_argument("--steps", type=int, default=30)
     parser.add_argument("--cfg", type=float, default=0.7, help="Seed-VC reference guidance from 0 to 1")
     parser.add_argument("--semitones", type=int, default=0, help="Transpose the converted vocal")
@@ -85,7 +86,8 @@ def main():
     with tempfile.TemporaryDirectory(prefix="midi-song-", dir=temp_parent) as tmp:
         tmp = Path(tmp)
         ustx = tmp / "guide.ustx"
-        ustx.write_text(yaml.safe_dump(build_ustx(bpm, aligned, args.singer, args.phonemizer),
+        ustx.write_text(yaml.safe_dump(build_ustx(bpm, aligned, args.singer, args.phonemizer,
+                                                 gentle_vibrato=args.gentle_vibrato),
                                        allow_unicode=True, sort_keys=False), encoding="utf-8-sig")
         guide_base = tmp / "guide.wav"
         print("Rendering guide vocal with OpenUtau...", flush=True)
