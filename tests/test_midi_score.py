@@ -1,14 +1,30 @@
 import tempfile
+import copy
 import unittest
 from pathlib import Path
 
 import mido
 
 from midi_score import aligned_notes, build_ustx, load_score
+from midi_song import remove_vibrato_after_tuning
 from prepare_lyrics import draft_words
 
 
 class ScoreTests(unittest.TestCase):
+    def test_pitch_shaping_removes_vibrato_and_checks_score(self):
+        notes = [{"lyric": "sun", "tone": "60", "start": 0, "length": 1}]
+        original = build_ustx(100, notes, "singer", "english")
+        tuned = copy.deepcopy(original)
+        note = tuned["voice_parts"][0]["notes"][0]
+        note["vibrato"]["length"] = 50
+        note["pitch"]["data"][0]["y"] = -3
+        remove_vibrato_after_tuning(original, tuned)
+        self.assertEqual(note["vibrato"]["length"], 0)
+        self.assertEqual(note["pitch"]["data"][0]["y"], -3)
+        note["lyric"] = "changed"
+        with self.assertRaisesRegex(ValueError, "notes or lyrics"):
+            remove_vibrato_after_tuning(original, tuned)
+
     def test_optional_vibrato_keeps_lyrics_and_note_timing(self):
         notes = [{"lyric": "sun", "tone": "60", "start": 0, "length": 1},
                  {"lyric": "shine", "tone": "62", "start": 1, "length": 0.25}]

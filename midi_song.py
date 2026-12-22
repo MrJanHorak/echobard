@@ -14,6 +14,24 @@ from midi_score import aligned_notes, build_ustx, load_score
 ROOT = Path(__file__).resolve().parent
 
 
+def remove_vibrato_after_tuning(original_doc, tuned_doc):
+    """Keep the selected score intact while retaining tuned pitch curves."""
+    original_parts = original_doc["voice_parts"]
+    tuned_parts = tuned_doc["voice_parts"]
+    if ([p.get("position", 0) for p in original_parts] != [p.get("position", 0) for p in tuned_parts]
+            or original_doc["bpm"] != tuned_doc["bpm"]):
+        raise ValueError("Pitch shaping unexpectedly changed the score timing.")
+    original_notes = [n for p in original_parts for n in p["notes"]]
+    tuned_notes = [n for p in tuned_parts for n in p["notes"]]
+    def key(note):
+        return note["position"], note["duration"], note["tone"], note["lyric"]
+    if [key(n) for n in original_notes] != [key(n) for n in tuned_notes]:
+        raise ValueError("Pitch shaping unexpectedly changed the notes or lyrics.")
+    for note in tuned_notes:
+        note["vibrato"]["length"] = 0
+    return tuned_doc
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--midi", type=Path, required=True)
@@ -32,10 +50,13 @@ def main():
     parser.add_argument("--guide-output", type=Path, help="Optional new WAV path for the synthesized guide")
     parser.add_argument("--guide-only", action="store_true", help="Render and save the guide without voice conversion")
     parser.add_argument("--gentle-vibrato", action="store_true", help="Add subtle vibrato to notes at least 0.45 seconds long")
+    parser.add_argument("--shape-pitch", action="store_true", help="Shape note transitions without vibrato")
     parser.add_argument("--steps", type=int, default=30)
     parser.add_argument("--cfg", type=float, default=0.7, help="Seed-VC reference guidance from 0 to 1")
     parser.add_argument("--semitones", type=int, default=0, help="Transpose the converted vocal")
     args = parser.parse_args()
+    if args.shape_pitch and args.gentle_vibrato:
+        parser.error("Choose pitch shaping or vibrato, not both.")
     for path in (args.midi, args.lyrics, args.renderer):
         if not path.is_file():
             parser.error(f"File not found: {path}")
@@ -114,6 +135,15 @@ def main():
             prefs["OnnxGpu"] = args.directml_index
             prefs_path.write_text(json.dumps(prefs), encoding="utf-8")
             print(f"Guide renderer requested: {args.guide_device}", flush=True)
+            if args.shape_pitch:
+                tuned = tmp / "tuned.ustx"
+                subprocess.run([str(args.renderer.resolve()), "tune", str(ustx), str(tuned)], check=True, env=render_env)
+                original_doc = yaml.safe_load(ustx.read_text(encoding="utf-8-sig"))
+                tuned_doc = yaml.safe_load(tuned.read_text(encoding="utf-8-sig"))
+                remove_vibrato_after_tuning(original_doc, tuned_doc)
+                tuned.write_text(yaml.safe_dump(tuned_doc, allow_unicode=True, sort_keys=False), encoding="utf-8-sig")
+                ustx = tuned
+                print("Shaped pitch; vibrato disabled on all notes.", flush=True)
             subprocess.run([str(args.renderer.resolve()), str(ustx), str(guide_base)], check=True, env=render_env)
         finally:
             if prefs_read:
