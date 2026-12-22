@@ -48,6 +48,8 @@ Gentle vibrato is an experimental guide option. It adds a small pitch movement n
 
 Shape pitch (no vibrato) is a separate experimental guide option. It adjusts transitions and phrase starts and ends, with small pitch fluctuations and no vibrato. Use connected notes to try transitions. Turn off Gentle vibrato, render a new guide, and compare both guide and converted vocal for clear words and naturalness.
 
+The number beside Shape pitch controls its strength: 0.5 is gentler, 1.0 is the original, and 1.5 is stronger. Each setting needs a newly rendered guide and a new converted WAV. Listen for clear lyrics as well as a natural sound.
+
 Quiet output: after converting a section or exporting a song, select Make louder copy. It saves and opens a separate WAV; listen for amplified background noise.
 
 Existing output file: choose a new filename. Generated audio, recordings, models, and downloads stay in ignored folders outside Git.

@@ -47,6 +47,7 @@ class MidiWindow(tk.Toplevel):
         self.device = tk.StringVar(value="CPU (tested)")
         self.gentle_vibrato = tk.BooleanVar(value=False)
         self.shape_pitch = tk.BooleanVar(value=False)
+        self.shape_strength = tk.DoubleVar(value=1.0)
         self.status = tk.StringVar(value="Choose a MIDI, align its lyrics, and select a guide renderer.")
         self.section_status = tk.StringVar(value="Converted sections: 0")
         frame = ttk.Frame(self, padding=16)
@@ -85,6 +86,7 @@ class MidiWindow(tk.Toplevel):
                      values=("CPU (tested)", "NVIDIA DirectML (experimental)")).pack(side="left", padx=8)
         ttk.Checkbutton(mode, text="Gentle vibrato (experimental)", variable=self.gentle_vibrato).pack(side="left")
         ttk.Checkbutton(mode, text="Shape pitch (no vibrato)", variable=self.shape_pitch).pack(side="left", padx=8)
+        ttk.Combobox(mode, textvariable=self.shape_strength, values=(0.5, 1.0, 1.5), state="readonly", width=4).pack(side="left")
         quality = ttk.Frame(frame)
         quality.grid(row=11, column=0, columnspan=3, sticky="w", pady=(0, 8))
         ttk.Label(quality, text="Conversion steps").pack(side="left")
@@ -199,12 +201,13 @@ class MidiWindow(tk.Toplevel):
                 "track": self.track.get(), "start_note": self.start_note.get(), "notes": self.notes.get(),
                 "lyrics": self.lyrics.get("1.0", "end").strip(), "device": self.device.get(),
                 "steps": self.steps.get(), "cfg": self.cfg.get(), "pitch": self.pitch.get(),
-                "gentle_vibrato": self.gentle_vibrato.get(), "shape_pitch": self.shape_pitch.get()}
+                "gentle_vibrato": self.gentle_vibrato.get(), "shape_pitch": self.shape_pitch.get(),
+                "shape_strength": self.shape_strength.get()}
 
     def project_snapshot(self):
         variables = (self.midi, self.reference, self.guide_output, self.output, self.track,
                      self.start_note, self.notes, self.device, self.steps, self.cfg, self.pitch, self.gentle_vibrato,
-                     self.shape_pitch)
+                     self.shape_pitch, self.shape_strength)
         return (tuple(self.tk.globalgetvar(str(v)) for v in variables),
                 self.lyrics.get("1.0", "end-1c"), copy.deepcopy(self.sections),
                 str(self.last_guide) if self.last_guide else None, self.guide_signature)
@@ -256,6 +259,7 @@ class MidiWindow(tk.Toplevel):
             settings = payload["settings"]
             self.gentle_vibrato.set(settings.get("gentle_vibrato", False))
             self.shape_pitch.set(settings.get("shape_pitch", False))
+            self.shape_strength.set(settings.get("shape_strength", 1.0))
             for variable, key in ((self.midi, "midi"), (self.reference, "reference"),
                                   (self.guide_output, "guide_output"), (self.output, "output"),
                                   (self.track, "track"), (self.start_note, "start_note"),
@@ -270,11 +274,13 @@ class MidiWindow(tk.Toplevel):
             rendered = payload.get("rendered_guide")
             if isinstance(rendered, dict) and isinstance(rendered.get("signature"), list):
                 signature = rendered["signature"]
-                if len(signature) in (9, 10, 11) and isinstance(signature[6], list):
+                if len(signature) in (9, 10, 11, 12) and isinstance(signature[6], list):
                     if len(signature) == 9:
                         signature.append(False)
                     if len(signature) == 10:
                         signature.append(False)
+                    if len(signature) == 11:
+                        signature.append(1.0)
                     signature[6] = tuple(signature[6])
                     guide = Path(rendered.get("path", ""))
                     try:
@@ -349,11 +355,13 @@ class MidiWindow(tk.Toplevel):
             raise ValueError("Choose a guide renderer. DirectML failed on this machine in the initial test.")
         if self.gentle_vibrato.get() and self.shape_pitch.get():
             raise ValueError("Choose pitch shaping or gentle vibrato, not both.")
+        if self.shape_strength.get() not in (0.5, 1.0, 1.5):
+            raise ValueError("Choose a pitch shaping strength of 0.5, 1.0 or 1.5.")
         midi = midi.resolve()
         stat = midi.stat()
         signature = (str(midi), stat.st_mtime_ns, stat.st_size, track, start_note, count,
                      tuple(tokens), self.device.get(), str(Path(self.guide_output.get()).expanduser().resolve()),
-                     self.gentle_vibrato.get(), self.shape_pitch.get())
+                     self.gentle_vibrato.get(), self.shape_pitch.get(), self.shape_strength.get())
         return midi, track, start_note, count, tokens, signature
 
     def render_guide(self):
@@ -384,7 +392,7 @@ class MidiWindow(tk.Toplevel):
         if self.gentle_vibrato.get():
             cmd.append("--gentle-vibrato")
         if self.shape_pitch.get():
-            cmd.append("--shape-pitch")
+            cmd.extend(["--shape-pitch", "--shape-strength", str(self.shape_strength.get())])
         self.last_guide = self.guide_signature = None
         self.last_output = None
         self.open_guide_button.configure(state="disabled")

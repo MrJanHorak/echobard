@@ -25,6 +25,21 @@ class ScoreTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "notes or lyrics"):
             remove_vibrato_after_tuning(original, tuned)
 
+    def test_pitch_strength_preserves_transition_start_and_scales_variation(self):
+        notes = [{"lyric": "sun", "tone": "60", "start": 0, "length": 1}]
+        original = build_ustx(100, notes, "singer", "english")
+        tuned = copy.deepcopy(original)
+        note = tuned["voice_parts"][0]["notes"][0]
+        note["pitch"]["data"] = [{"x": -100, "y": -20}, {"x": -50, "y": -12}, {"x": 50, "y": 2}]
+        tuned["voice_parts"][0]["curves"] = [{"abbr": "pitd", "ys": [4, -4]}]
+        gentle = remove_vibrato_after_tuning(original, copy.deepcopy(tuned), 0.5)["voice_parts"][0]
+        strong = remove_vibrato_after_tuning(original, copy.deepcopy(tuned), 1.5)["voice_parts"][0]
+        self.assertEqual(gentle["notes"][0]["pitch"]["data"][0]["y"], -20)
+        self.assertEqual(strong["notes"][0]["pitch"]["data"][0]["y"], -20)
+        self.assertEqual(gentle["notes"][0]["pitch"]["data"][1]["y"], -11)
+        self.assertEqual(strong["notes"][0]["pitch"]["data"][1]["y"], -13)
+        self.assertEqual(gentle["curves"][0]["ys"], [2, -2])
+
     def test_optional_vibrato_keeps_lyrics_and_note_timing(self):
         notes = [{"lyric": "sun", "tone": "60", "start": 0, "length": 1},
                  {"lyric": "shine", "tone": "62", "start": 1, "length": 0.25}]

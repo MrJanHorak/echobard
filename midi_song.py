@@ -14,7 +14,7 @@ from midi_score import aligned_notes, build_ustx, load_score
 ROOT = Path(__file__).resolve().parent
 
 
-def remove_vibrato_after_tuning(original_doc, tuned_doc):
+def remove_vibrato_after_tuning(original_doc, tuned_doc, strength=1.0):
     """Keep the selected score intact while retaining tuned pitch curves."""
     original_parts = original_doc["voice_parts"]
     tuned_parts = tuned_doc["voice_parts"]
@@ -29,6 +29,19 @@ def remove_vibrato_after_tuning(original_doc, tuned_doc):
         raise ValueError("Pitch shaping unexpectedly changed the notes or lyrics.")
     for note in tuned_notes:
         note["vibrato"]["length"] = 0
+        points = note.get("pitch", {}).get("data", [])
+        # Preserve the starting pitch of transitions from a previous note.
+        # Scale deviations relative to a straight approach to the target pitch.
+        if points:
+            first_x, first_y = points[0]["x"], points[0]["y"]
+            for point in points:
+                x = point["x"]
+                baseline = first_y * min(1.0, max(0.0, x / first_x)) if first_x < 0 and x < 0 else 0.0
+                point["y"] = baseline + strength * (point["y"] - baseline)
+    for part in tuned_parts:
+        for curve in part.get("curves", []):
+            if curve.get("abbr", "").lower() == "pitd":
+                curve["ys"] = [round(y * strength) for y in curve.get("ys", [])]
     return tuned_doc
 
 
@@ -51,6 +64,7 @@ def main():
     parser.add_argument("--guide-only", action="store_true", help="Render and save the guide without voice conversion")
     parser.add_argument("--gentle-vibrato", action="store_true", help="Add subtle vibrato to notes at least 0.45 seconds long")
     parser.add_argument("--shape-pitch", action="store_true", help="Shape note transitions without vibrato")
+    parser.add_argument("--shape-strength", type=float, default=1.0, choices=(0.5, 1.0, 1.5), help="Pitch shaping strength: 0.5, 1.0 or 1.5")
     parser.add_argument("--steps", type=int, default=30)
     parser.add_argument("--cfg", type=float, default=0.7, help="Seed-VC reference guidance from 0 to 1")
     parser.add_argument("--semitones", type=int, default=0, help="Transpose the converted vocal")
@@ -140,7 +154,7 @@ def main():
                 subprocess.run([str(args.renderer.resolve()), "tune", str(ustx), str(tuned)], check=True, env=render_env)
                 original_doc = yaml.safe_load(ustx.read_text(encoding="utf-8-sig"))
                 tuned_doc = yaml.safe_load(tuned.read_text(encoding="utf-8-sig"))
-                remove_vibrato_after_tuning(original_doc, tuned_doc)
+                remove_vibrato_after_tuning(original_doc, tuned_doc, args.shape_strength)
                 tuned.write_text(yaml.safe_dump(tuned_doc, allow_unicode=True, sort_keys=False), encoding="utf-8-sig")
                 ustx = tuned
                 print("Shaped pitch; vibrato disabled on all notes.", flush=True)

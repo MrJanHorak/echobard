@@ -19,6 +19,7 @@ def main():
     parser.add_argument("--steps", type=int, default=30)
     parser.add_argument("--semitones", type=int, default=0)
     parser.add_argument("--cfg", type=float, default=0.7, help="Reference guidance strength (0 to 1)")
+    parser.add_argument("--seed", type=int, help="Optional random seed for comparison runs")
     parser.add_argument("--checkpoint", type=Path, help="Optional Seed-VC singing checkpoint")
     parser.add_argument("--config", type=Path, help="Matching Seed-VC config")
     args = parser.parse_args()
@@ -27,6 +28,8 @@ def main():
             parser.error(f"Input file not found: {path}")
     if args.steps < 1:
         parser.error("--steps must be positive")
+    if args.seed is not None and not 0 <= args.seed < 2**32:
+        parser.error("--seed must be between 0 and 4294967295")
     if not 0 <= args.cfg <= 1:
         parser.error("--cfg must be between 0 and 1")
     if bool(args.checkpoint) != bool(args.config):
@@ -46,7 +49,8 @@ def main():
     env["HF_HOME"] = str(ROOT / "models" / "huggingface")
     env["TORCH_HOME"] = str(ROOT / "models" / "torch")
     with tempfile.TemporaryDirectory(prefix="echobard-", dir=output.parent) as temp:
-        cmd = [sys.executable, "inference.py", "--source", str(args.guide.resolve()),
+        entry = ["inference.py"] if args.seed is None else [str(ROOT / "seeded_inference.py"), str(args.seed), "inference.py"]
+        cmd = [sys.executable, *entry, "--source", str(args.guide.resolve()),
                "--target", str(args.reference.resolve()), "--output", temp,
                "--diffusion-steps", str(args.steps), "--length-adjust", "1.0",
                "--inference-cfg-rate", str(args.cfg),

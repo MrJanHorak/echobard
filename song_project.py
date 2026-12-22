@@ -61,6 +61,8 @@ def load_project(path: Path):
         raise ValueError("The song project has invalid vibrato settings.")
     if not isinstance(settings.get("shape_pitch", False), bool):
         raise ValueError("The song project has invalid pitch shaping settings.")
+    if settings.get("shape_strength", 1.0) not in (0.5, 1.0, 1.5):
+        raise ValueError("The song project has invalid pitch shaping strength.")
     text_keys = ("midi", "reference", "guide_output", "output", "lyrics", "device")
     integer_keys = ("track", "start_note", "notes", "steps", "pitch")
     if (any(not isinstance(settings.get(key), str) for key in text_keys)
