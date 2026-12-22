@@ -107,6 +107,7 @@ class MidiWindow(tk.Toplevel):
         self.open_song_button = ttk.Button(actions, text="Open song", command=self.open_song, state="disabled")
         self.open_song_button.pack(side="left", padx=8)
         ttk.Button(actions, text="Help", command=lambda: show_help(self, "MIDI + lyrics")).pack(side="left", padx=8)
+        ttk.Button(quality, text="Make louder copy…", command=self.louder_copy).pack(side="left", padx=8)
         ttk.Label(frame, textvariable=self.section_status, wraplength=750).grid(row=13, column=0, columnspan=3, sticky="w", pady=(8, 0))
         ttk.Label(frame, textvariable=self.status, wraplength=750).grid(row=14, column=0, columnspan=3, sticky="w", pady=8)
         self.log = tk.Text(frame, height=7, wrap="word", state="disabled")
@@ -516,6 +517,24 @@ class MidiWindow(tk.Toplevel):
     def open_song(self):
         if self.last_song and self.last_song.is_file():
             os.startfile(self.last_song)
+
+    def louder_copy(self):
+        source = self.last_song or self.last_output
+        if not source or not source.is_file():
+            messagebox.showinfo("No vocal yet", "Convert a section or export a song first.", parent=self)
+            return
+        name = filedialog.asksaveasfilename(parent=self, initialdir=ROOT / "outputs",
+                                            initialfile=source.stem + "-louder.wav",
+                                            defaultextension=".wav", filetypes=[("WAV audio", "*.wav")])
+        if not name:
+            return
+        try:
+            from listening_copy import make_listening_copy
+            make_listening_copy(source, name)
+            self.status.set(f"Louder listening copy saved: {name}")
+            os.startfile(name)
+        except (ValueError, OSError, RuntimeError) as exc:
+            messagebox.showerror("Cannot make listening copy", str(exc), parent=self)
 
     def close_window(self):
         if self.running:

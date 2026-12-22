@@ -42,7 +42,7 @@ Transitions can have small timing differences because voice conversion changes p
 
 Clear guide but unclear converted vocal: try a cleaner voice reference or a different Voice guidance setting. High notes can sound unlike your speaking voice.
 
-Quiet output: raise playback volume or make a separate amplified copy after checking that it does not clip.
+Quiet output: after converting a section or exporting a song, select Make louder copy. It saves and opens a separate WAV; listen for amplified background noise.
 
 Existing output file: choose a new filename. Generated audio, recordings, models, and downloads stay in ignored folders outside Git.
 
