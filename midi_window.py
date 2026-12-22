@@ -1,5 +1,6 @@
 """MIDI and lyrics experiment for the EchoBard desktop application."""
 import os
+import copy
 from pathlib import Path
 import queue
 import re
@@ -112,6 +113,7 @@ class MidiWindow(tk.Toplevel):
         self.log.grid(row=15, column=0, columnspan=3, sticky="nsew")
         frame.rowconfigure(15, weight=1)
         self.bind("<F1>", lambda event: show_help(self, "MIDI + lyrics"))
+        self.saved_snapshot = self.project_snapshot()
         self.after(100, self.poll)
 
     def file_row(self, frame, row, label, var, types, save=False):
@@ -181,25 +183,44 @@ class MidiWindow(tk.Toplevel):
                 "lyrics": self.lyrics.get("1.0", "end").strip(), "device": self.device.get(),
                 "steps": self.steps.get(), "cfg": self.cfg.get(), "pitch": self.pitch.get()}
 
+    def project_snapshot(self):
+        variables = (self.midi, self.reference, self.guide_output, self.output, self.track,
+                     self.start_note, self.notes, self.device, self.steps, self.cfg, self.pitch)
+        return (tuple(self.tk.globalgetvar(str(v)) for v in variables),
+                self.lyrics.get("1.0", "end-1c"), copy.deepcopy(self.sections),
+                str(self.last_guide) if self.last_guide else None, self.guide_signature)
+
+    def confirm_unsaved(self):
+        if self.project_snapshot() == self.saved_snapshot:
+            return True
+        answer = messagebox.askyesnocancel("Unsaved project", "Save your changes before continuing?",
+                                           parent=self)
+        if answer is None:
+            return False
+        return self.save_project() if answer else True
+
     def save_project(self):
         if self.running:
             messagebox.showinfo("Busy", "Wait for the current job to finish before saving.", parent=self)
-            return
+            return False
         data_dir = ROOT / "data"
         data_dir.mkdir(exist_ok=True)
         path = self.project_path or filedialog.asksaveasfilename(
             parent=self, initialdir=data_dir, defaultextension=".echobard.json",
             filetypes=[("EchoBard song project", "*.echobard.json")])
         if not path:
-            return
+            return False
         try:
             rendered = ({"path": str(self.last_guide), "signature": self.guide_signature}
                         if self.last_guide and self.guide_signature else None)
             write_project(Path(path), self.project_settings(), self.sections, rendered)
             self.project_path = Path(path)
+            self.saved_snapshot = self.project_snapshot()
             self.status.set(f"Project saved: {path}")
+            return True
         except (ValueError, OSError, TypeError, tk.TclError) as exc:
             messagebox.showerror("Cannot save project", str(exc), parent=self)
+            return False
 
     def load_project(self):
         if self.running:
@@ -208,6 +229,8 @@ class MidiWindow(tk.Toplevel):
         path = filedialog.askopenfilename(parent=self, initialdir=ROOT / "data",
                                           filetypes=[("EchoBard song project", "*.echobard.json")])
         if not path:
+            return
+        if not self.confirm_unsaved():
             return
         try:
             payload = read_project(Path(path))
@@ -242,6 +265,7 @@ class MidiWindow(tk.Toplevel):
             self.play.configure(state="normal" if self.last_output else "disabled")
             self.open_song_button.configure(state="disabled")
             self.update_section_status()
+            self.saved_snapshot = self.project_snapshot()
             self.status.set(f"Project loaded: {path}")
         except (ValueError, OSError, KeyError, TypeError, tk.TclError) as exc:
             messagebox.showerror("Cannot load project", str(exc), parent=self)
@@ -496,5 +520,5 @@ class MidiWindow(tk.Toplevel):
     def close_window(self):
         if self.running:
             messagebox.showinfo("Generation in progress", "Please wait for generation to finish.", parent=self)
-        else:
+        elif self.confirm_unsaved():
             self.destroy()

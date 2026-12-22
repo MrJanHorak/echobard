@@ -160,6 +160,10 @@ class EchoBard(tk.Tk):
         if self.running:
             messagebox.showinfo("Conversion in progress", "Please wait for conversion to finish before closing EchoBard.", parent=self)
             return
+        from midi_window import MidiWindow
+        for child in self.winfo_children():
+            if isinstance(child, MidiWindow) and not child.confirm_unsaved():
+                return
         self.destroy()
 
 
